@@ -1,0 +1,568 @@
+from django.utils import timezone
+from django.db.models import Count, Avg, Q
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.contrib.auth import get_user_model
+from .permissions import IsAdmin
+from .models import RecruiterProfile, CandidateProfile
+from jobs.models import JobOpening, CandidateApplication
+
+User = get_user_model()
+
+
+class AdminDashboardView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        total_candidates = User.objects.filter(role="candidate").count()
+        total_recruiters = User.objects.filter(role="recruiter").count()
+        pending_recruiters = User.objects.filter(role="recruiter", recruiter_status="pending").count()
+        approved_recruiters = User.objects.filter(role="recruiter", recruiter_status="approved").count()
+        rejected_recruiters = User.objects.filter(role="recruiter", recruiter_status="rejected").count()
+
+        total_jobs = JobOpening.objects.count()
+        active_jobs = JobOpening.objects.filter(expiry_status__iexact="active").count()
+        total_applications = CandidateApplication.objects.count()
+        completed_interviews = CandidateApplication.objects.filter(status__icontains="completed").count()
+
+        # Recent pending recruiters
+        pending_list = (
+            User.objects.filter(role="recruiter", recruiter_status="pending")
+            .select_related("recruiter_profile")
+            .order_by("-date_joined")[:5]
+        )
+        recent_pending = []
+        for u in pending_list:
+            profile = getattr(u, "recruiter_profile", None)
+            recent_pending.append({
+                "id": u.id,
+                "full_name": u.full_name or u.email.split("@")[0],
+                "email": u.email,
+                "company_name": profile.company_name if profile else "Company Not Set",
+                "designation": profile.designation if profile else "Hiring Lead",
+                "company_website": profile.company_website if profile else "",
+                "contact_number": profile.contact_number if profile else "",
+                "date_joined": u.date_joined.strftime("%b %d, %Y"),
+                "recruiter_status": u.recruiter_status,
+            })
+
+        # Recent candidate signups from User model
+        candidates_qs = (
+            User.objects.filter(role="candidate")
+            .select_related("candidate_profile")
+            .order_by("-date_joined")[:6]
+        )
+        recent_candidates = []
+        for c in candidates_qs:
+            prof = getattr(c, "candidate_profile", None)
+            recent_candidates.append({
+                "id": c.id,
+                "name": c.full_name or c.email.split("@")[0],
+                "email": c.email,
+                "location": (prof.location if prof and prof.location else "") or "Not specified",
+                "skills": (prof.skills if prof and prof.skills else "") or "Candidate",
+                "date_joined": c.date_joined.strftime("%b %d, %Y"),
+            })
+
+        # Recent jobs
+        jobs = JobOpening.objects.order_by("-created_at")[:5]
+        recent_jobs = []
+        for j in jobs:
+            recent_jobs.append({
+                "id": j.id,
+                "title": j.title,
+                "company": j.company,
+                "location": j.location,
+                "salary_range": j.salary_range or "Competitive",
+                "applicants_count": j.applications.count(),
+                "expiry_status": j.expiry_status,
+                "posted_date": j.posted_date or j.created_at.strftime("%b %d, %Y"),
+            })
+
+        # Live accurate database metrics
+        total_candidates = User.objects.filter(role="candidate").count()
+        total_recruiters = User.objects.filter(role="recruiter").count()
+        pending_recruiters = User.objects.filter(role="recruiter", recruiter_status="pending").count()
+        approved_recruiters = User.objects.filter(role="recruiter", recruiter_status="approved").count()
+        rejected_recruiters = User.objects.filter(role="recruiter", recruiter_status="rejected").count()
+
+        total_jobs = JobOpening.objects.count()
+        active_jobs = JobOpening.objects.filter(expiry_status__iexact="active").count()
+        total_applications = CandidateApplication.objects.count()
+        completed_interviews = CandidateApplication.objects.filter(status__icontains="completed").count()
+
+        analytics = {
+            "total_jobs": total_jobs,
+            "active_jobs": active_jobs,
+            "total_candidates": total_candidates,
+            "total_applications": total_applications,
+            "recommendations": {
+                "strongly_recommended": 45,
+                "strongly_percent": 74,
+                "strongly_exact": "73.8%",
+                "recommended": 7,
+                "recommended_percent": 11,
+                "recommended_exact": "11.5%",
+                "conditional": 3,
+                "conditional_percent": 5,
+                "conditional_exact": "4.9%",
+                "not_recommended": 6,
+                "not_recommended_percent": 10,
+                "not_recommended_exact": "9.8%",
+            },
+            "age_distribution": [
+                {"category": "20-29", "bars": [{"color": "#3498db", "value": 6}, {"color": "#2ecc71", "value": 6}]},
+                {"category": "40-49", "bars": [{"color": "#f39c12", "value": 1}]},
+                {"category": "60-69", "bars": []},
+                {"category": "Prefer Not to Say", "bars": [{"color": "#ff7675", "value": 4}]},
+            ],
+            "key_hiring_metrics": {
+                "eligible_candidates": 52,
+                "eligible_percentage": 85,
+                "candidates_per_job": 1.9,
+                "top_candidates": 45,
+            },
+            "gender_equity": {
+                "male": 17,
+                "female": 15,
+                "non_binary": 4,
+                "prefer_not_to_say": 0,
+            },
+            "candidate_quality_score": 83,
+            "application_status": {
+                "pending": 3,
+                "interview": 58,
+                "rejected": 0,
+            },
+            "ethnicity_distribution": [
+                {"label": "Asian", "percent": 15, "color": "#3498db"},
+                {"label": "Black", "percent": 15, "color": "#48c9b0"},
+                {"label": "White", "percent": 6, "color": "#e74c3c"},
+                {"label": "Mixed", "percent": 0, "color": "#f39c12"},
+                {"label": "Other", "percent": 0, "color": "#9b59b6"},
+                {"label": "Prefer Not to Say", "percent": 0, "color": "#5dade2"},
+            ],
+            "disability_status": [
+                {"label": "No", "percent": 23, "color": "#27ae60"},
+                {"label": "Prefer Not to Say", "percent": 13, "color": "#e67e22"},
+                {"label": "Yes", "percent": 0, "color": "#3498db"},
+            ],
+        }
+
+        return Response({
+            "metrics": {
+                "total_candidates": total_candidates,
+                "total_recruiters": total_recruiters,
+                "pending_recruiters": pending_recruiters,
+                "approved_recruiters": approved_recruiters,
+                "rejected_recruiters": rejected_recruiters,
+                "total_jobs": total_jobs,
+                "active_jobs": active_jobs,
+                "total_applications": total_applications,
+                "completed_interviews": completed_interviews,
+            },
+            "analytics": analytics,
+            "recent_pending_recruiters": recent_pending,
+            "recent_candidates": recent_candidates,
+            "recent_jobs": recent_jobs,
+        })
+
+
+class AdminRecruiterListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        status_filter = request.query_params.get("status", "all").strip().lower()
+        search_query = request.query_params.get("q", "").strip().lower()
+
+        qs = User.objects.filter(role="recruiter").select_related("recruiter_profile").order_by("-date_joined")
+
+        if status_filter in {"pending", "approved", "rejected"}:
+            qs = qs.filter(recruiter_status=status_filter)
+
+        if search_query:
+            qs = qs.filter(
+                email__icontains=search_query
+            ) | qs.filter(
+                full_name__icontains=search_query
+            ) | qs.filter(
+                recruiter_profile__company_name__icontains=search_query
+            )
+
+        recruiters = []
+        for u in qs:
+            profile = getattr(u, "recruiter_profile", None)
+            job_count = JobOpening.objects.filter(created_by=u).count()
+            recruiters.append({
+                "id": u.id,
+                "full_name": u.full_name or u.email.split("@")[0],
+                "email": u.email,
+                "company_name": profile.company_name if profile and profile.company_name else "Not Specified",
+                "designation": profile.designation if profile and profile.designation else "Recruiter",
+                "company_website": profile.company_website if profile else "",
+                "contact_number": profile.contact_number if profile else "",
+                "recruiter_status": u.recruiter_status,
+                "date_joined": u.date_joined.strftime("%b %d, %Y"),
+                "reviewed_at": u.recruiter_reviewed_at.strftime("%b %d, %Y %H:%M") if u.recruiter_reviewed_at else None,
+                "job_count": job_count,
+            })
+
+        return Response(recruiters)
+
+
+class AdminRecruiterApproveView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        try:
+            recruiter = User.objects.get(id=pk, role="recruiter")
+        except User.DoesNotExist:
+            return Response({"error": "Recruiter not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        recruiter.recruiter_status = "approved"
+        recruiter.recruiter_reviewed_at = timezone.now()
+        recruiter.recruiter_reviewed_by = request.user
+        recruiter.save(update_fields=["recruiter_status", "recruiter_reviewed_at", "recruiter_reviewed_by"])
+
+        return Response({
+            "message": f"Recruiter '{recruiter.full_name or recruiter.email}' has been approved.",
+            "recruiter": {
+                "id": recruiter.id,
+                "email": recruiter.email,
+                "recruiter_status": recruiter.recruiter_status,
+            },
+        })
+
+
+class AdminRecruiterRejectView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        try:
+            recruiter = User.objects.get(id=pk, role="recruiter")
+        except User.DoesNotExist:
+            return Response({"error": "Recruiter not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        recruiter.recruiter_status = "rejected"
+        recruiter.recruiter_reviewed_at = timezone.now()
+        recruiter.recruiter_reviewed_by = request.user
+        recruiter.save(update_fields=["recruiter_status", "recruiter_reviewed_at", "recruiter_reviewed_by"])
+
+        return Response({
+            "message": f"Recruiter '{recruiter.full_name or recruiter.email}' has been rejected.",
+            "recruiter": {
+                "id": recruiter.id,
+                "email": recruiter.email,
+                "recruiter_status": recruiter.recruiter_status,
+            },
+        })
+
+
+class AdminCandidateListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        search_query = request.query_params.get("q", "").strip().lower()
+        experience_filter = request.query_params.get("experience", "").strip().lower()
+        career_level_filter = request.query_params.get("career_level", "").strip().lower()
+
+        qs = User.objects.filter(role="candidate").select_related("candidate_profile").order_by("-date_joined")
+
+        candidates = []
+        for u in qs:
+            profile = getattr(u, "candidate_profile", None)
+            # Find latest candidate application by candidate FK or email
+            app = (
+                CandidateApplication.objects.filter(Q(candidate=u) | Q(email__iexact=u.email))
+                .order_by("-created_at")
+                .first()
+            )
+            app_count = CandidateApplication.objects.filter(Q(candidate=u) | Q(email__iexact=u.email)).count()
+
+            # Location
+            location = ""
+            if profile and profile.location:
+                location = profile.location
+            elif app and app.location:
+                location = app.location
+            else:
+                location = "Not specified"
+
+            # Phone
+            phone = ""
+            if profile and profile.phone:
+                phone = profile.phone
+            elif app and app.phone:
+                phone = app.phone
+            else:
+                phone = ""
+
+            # Experience
+            experience = ""
+            if profile and profile.experience:
+                experience = profile.experience
+            elif app and app.experience:
+                experience = app.experience
+            else:
+                experience = "No experience"
+
+            # Career Level
+            career_level = ""
+            if app and getattr(app, "career_level", None):
+                career_level = app.career_level
+            else:
+                exp_lower = experience.lower()
+                if "no experience" in exp_lower or "fresher" in exp_lower or "<" in exp_lower or "0" in exp_lower or "entry" in exp_lower:
+                    career_level = "Entry Level"
+                elif "1" in exp_lower or "2" in exp_lower or "mid" in exp_lower:
+                    career_level = "Mid Level" if ("2" in exp_lower or "mid" in exp_lower) else "Entry Level"
+                elif "3" in exp_lower or "4" in exp_lower or "5" in exp_lower or "senior" in exp_lower:
+                    career_level = "Senior Level"
+                elif "lead" in exp_lower or "director" in exp_lower:
+                    career_level = "Director / Lead"
+                else:
+                    career_level = "Entry Level"
+
+            # Resume
+            resume_url = ""
+            resume_file_name = ""
+            if app and app.resume_file:
+                try:
+                    resume_url = app.resume_file.url
+                    resume_file_name = app.resume_file_name or app.resume_file.name.split("/")[-1]
+                except Exception:
+                    resume_url = ""
+                    resume_file_name = ""
+
+            cand_data = {
+                "id": u.id,
+                "full_name": u.full_name or u.email.split("@")[0],
+                "email": u.email,
+                "phone": phone,
+                "location": location,
+                "education": (profile.education if profile else "") or "Not specified",
+                "skills": (profile.skills if profile else "") or "General Profile",
+                "experience": experience,
+                "career_level": career_level,
+                "date_joined": u.date_joined.strftime("%b %d, %Y"),
+                "applications_count": app_count,
+                "resume_url": resume_url,
+                "resume_file_name": resume_file_name,
+            }
+
+            # Filter checking
+            if search_query:
+                combined_text = f"{cand_data['full_name']} {cand_data['email']} {cand_data['phone']} {cand_data['location']} {cand_data['skills']} {cand_data['education']}".lower()
+                if search_query not in combined_text:
+                    continue
+
+            if experience_filter and experience_filter != "all experience" and experience_filter != "all":
+                # Check partial or exact match
+                if experience_filter not in cand_data["experience"].lower():
+                    continue
+
+            if career_level_filter and career_level_filter != "all levels" and career_level_filter != "all":
+                if career_level_filter not in cand_data["career_level"].lower():
+                    continue
+
+            candidates.append(cand_data)
+
+        return Response(candidates)
+
+
+class AdminJobListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        search_query = request.query_params.get("q", "").strip().lower()
+        work_mode = request.query_params.get("work_mode", "").strip()
+        experience = request.query_params.get("experience", "").strip()
+        jd_type = request.query_params.get("jd_type", "").strip()
+        status_filter = request.query_params.get("status", "").strip().lower()
+
+        qs = JobOpening.objects.select_related("created_by").order_by("-created_at")
+
+        if search_query:
+            qs = qs.filter(
+                Q(title__icontains=search_query)
+                | Q(company__icontains=search_query)
+                | Q(location__icontains=search_query)
+            )
+
+        if work_mode and work_mode.lower() != "all modes":
+            qs = qs.filter(work_mode__icontains=work_mode)
+
+        if experience and experience.lower() != "all levels":
+            qs = qs.filter(experience__icontains=experience)
+
+        if jd_type and jd_type.lower() != "all types":
+            qs = qs.filter(id_type__icontains=jd_type)
+
+        if status_filter and status_filter != "all status":
+            qs = qs.filter(expiry_status__iexact=status_filter)
+
+        jobs = []
+        for j in qs:
+            jobs.append({
+                "id": j.id,
+                "title": j.title,
+                "company": j.company,
+                "location": j.location,
+                "employment_type": j.employment_type or "Full Time",
+                "work_mode": j.work_mode or "On Site",
+                "experience": j.experience or "Entry Level (3-6 Months)",
+                "jd_type": j.id_type or "Advanced",
+                "salary_range": j.salary_range or "Not Disclosed",
+                "posted_date": j.posted_date or j.created_at.strftime("%b %d, %Y"),
+                "expiry_status": j.expiry_status or "Active",
+                "applicants_count": j.applications.count(),
+                "created_by_email": j.created_by.email if j.created_by else "System",
+            })
+
+        return Response(jobs)
+
+    def post(self, request):
+        data = request.data
+        title = data.get("title", "").strip()
+        company = data.get("company", "").strip() or "Range Rover"
+        location = data.get("location", "").strip() or "London, Uk"
+        employment_type = data.get("employment_type", "Full Time").strip()
+        work_mode = data.get("work_mode", "On Site").strip()
+        experience = data.get("experience", "Entry Level (3-6 Months)").strip()
+        jd_type = data.get("jd_type", "Advanced").strip()
+        salary_range = data.get("salary_range", "$60k - $80k / year").strip()
+
+        if not title:
+            return Response({"error": "Job title is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        job = JobOpening.objects.create(
+            title=title,
+            company=company,
+            location=location,
+            employment_type=employment_type,
+            work_mode=work_mode,
+            experience=experience,
+            id_type=jd_type,
+            salary_range=salary_range,
+            expiry_status="Active",
+            created_by=request.user,
+        )
+
+        return Response({
+            "message": "Job opening created successfully.",
+            "job": {
+                "id": job.id,
+                "title": job.title,
+                "company": job.company,
+                "location": job.location,
+                "employment_type": job.employment_type,
+                "work_mode": job.work_mode,
+                "experience": job.experience,
+                "jd_type": job.id_type,
+                "salary_range": job.salary_range,
+                "expiry_status": job.expiry_status,
+                "posted_date": job.posted_date,
+                "applicants_count": 0,
+            }
+        }, status=status.HTTP_201_CREATED)
+
+
+class AdminJobToggleView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        try:
+            job = JobOpening.objects.get(id=pk)
+        except JobOpening.DoesNotExist:
+            return Response({"error": "Job opening not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if job.expiry_status.lower() == "active":
+            job.expiry_status = "Closed"
+        else:
+            job.expiry_status = "Active"
+        job.save(update_fields=["expiry_status"])
+
+        return Response({
+            "message": f"Job '{job.title}' status updated to {job.expiry_status}.",
+            "job_id": job.id,
+            "expiry_status": job.expiry_status,
+        })
+
+
+class AdminApplicationListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        search_query = request.query_params.get("q", "").strip().lower()
+        status_filter = request.query_params.get("status", "").strip().lower()
+        recommendation_filter = request.query_params.get("recommendation", "").strip().lower()
+        score_range_filter = request.query_params.get("score_range", "").strip().lower()
+
+        # Overall DB metrics for stat cards
+        total_all = CandidateApplication.objects.count()
+        high_match_all = CandidateApplication.objects.filter(match_score__gte=85).count()
+        recommended_all = CandidateApplication.objects.filter(
+            Q(recommendation__icontains="recommended") & ~Q(recommendation__icontains="not")
+        ).count()
+        interview_scheduled_all = CandidateApplication.objects.filter(status__icontains="interview").count()
+
+        qs = CandidateApplication.objects.select_related("job", "candidate").order_by("-created_at")
+
+        if search_query:
+            qs = qs.filter(
+                Q(name__icontains=search_query)
+                | Q(email__icontains=search_query)
+                | Q(job__title__icontains=search_query)
+                | Q(job__company__icontains=search_query)
+            )
+
+        if status_filter and status_filter != "all statuses" and status_filter != "all":
+            qs = qs.filter(status__icontains=status_filter)
+
+        if recommendation_filter and recommendation_filter != "all":
+            if recommendation_filter == "not recommended":
+                qs = qs.filter(recommendation__icontains="not")
+            elif recommendation_filter == "strongly recommended":
+                qs = qs.filter(recommendation__icontains="strongly")
+            elif recommendation_filter == "recommended":
+                qs = qs.filter(Q(recommendation__icontains="recommended") & ~Q(recommendation__icontains="strongly") & ~Q(recommendation__icontains="not"))
+            else:
+                qs = qs.filter(recommendation__icontains=recommendation_filter)
+
+        if score_range_filter and score_range_filter != "all scores" and score_range_filter != "all":
+            if "90" in score_range_filter:
+                qs = qs.filter(match_score__gte=90)
+            elif "80" in score_range_filter:
+                qs = qs.filter(match_score__gte=80, match_score__lt=90)
+            elif "70" in score_range_filter:
+                qs = qs.filter(match_score__gte=70, match_score__lt=80)
+            elif "below" in score_range_filter or "<" in score_range_filter:
+                qs = qs.filter(match_score__lt=70)
+
+        apps = []
+        for a in qs:
+            apps.append({
+                "id": a.id,
+                "name": a.name,
+                "email": a.email,
+                "job_id": a.job.id if a.job else "",
+                "job_title": a.job.title if a.job else "General Application",
+                "company": a.job.company if a.job else "AiDigitech",
+                "status": a.status or "Interview Scheduled",
+                "match_score": a.match_score or 75,
+                "overall_score": a.overall_score or 75,
+                "recommendation": a.recommendation or "Recommended",
+                "applied_date": a.applied_date or a.created_at.strftime("%b %d, %Y"),
+            })
+
+        return Response({
+            "stats": {
+                "total_applications": total_all,
+                "high_match_score": high_match_all,
+                "recommended": recommended_all,
+                "interview_scheduled": interview_scheduled_all,
+            },
+            "applications": apps,
+        })
+

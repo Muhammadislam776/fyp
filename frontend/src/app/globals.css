@@ -1,0 +1,351 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f8f9fc;
+  --foreground: #0f172a;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+}
+
+/* ─── Custom Table Scrollbar (Jobs Table with Arrows) ─────────────────────── */
+.custom-table-scrollbar::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-track {
+  background: #1e2638;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 7px;
+  border: 2px solid #1e2638;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e1;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button {
+  background-color: #1e2638;
+  display: block;
+  border-style: solid;
+  height: 14px;
+  width: 14px;
+}
+
+/* Up button */
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:vertical:decrement {
+  border-width: 0 4px 6px 4px;
+  border-color: transparent transparent #94a3b8 transparent;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:vertical:decrement:hover {
+  border-color: transparent transparent #ffffff transparent;
+}
+
+/* Down button */
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:vertical:increment {
+  border-width: 6px 4px 0 4px;
+  border-color: #94a3b8 transparent transparent transparent;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:vertical:increment:hover {
+  border-color: #ffffff transparent transparent transparent;
+}
+
+/* Left button */
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:horizontal:decrement {
+  border-width: 4px 6px 4px 0;
+  border-color: transparent #94a3b8 transparent transparent;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:horizontal:decrement:hover {
+  border-color: transparent #ffffff transparent transparent;
+}
+
+/* Right button */
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:horizontal:increment {
+  border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent #94a3b8;
+}
+
+.custom-table-scrollbar::-webkit-scrollbar-button:single-button:horizontal:increment:hover {
+  border-color: transparent transparent transparent #ffffff;
+}
+
+.custom-table-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: #94a3b8 #1e2638;
+}
+
+/* ─── Admin Dark Mode & Accent Variables ────────────────────────────────────── */
+.admin-dark-mode {
+  --admin-bg-page: #0b1120;
+  --admin-bg-card: #111c34;
+  --admin-bg-card-hover: #172442;
+  --admin-border: #1e293b;
+  --admin-border-subtle: #293854;
+  --admin-text-main: #f8fafc;
+  --admin-text-sub: #94a3b8;
+  --admin-text-muted: #64748b;
+  color: #f8fafc;
+  background-color: #0b1120;
+}
+
+.admin-dark-mode .bg-\[\#f3f4f8\] {
+  background-color: #0b1120 !important;
+}
+
+.admin-dark-mode aside {
+  background-color: #0d1527 !important;
+  border-color: #1a253c !important;
+}
+
+.admin-dark-mode header > div {
+  background-color: #0f192e !important;
+  border-color: #1e2c47 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+.admin-dark-mode .bg-white {
+  background-color: #111c34 !important;
+  border-color: #1e2c47 !important;
+}
+
+.admin-dark-mode .border-slate-100,
+.admin-dark-mode .border-\[\#e8ecf2\],
+.admin-dark-mode .border-\[\#eef2f6\],
+.admin-dark-mode .border-\[\#f0f3f7\] {
+  border-color: #1e2c47 !important;
+}
+
+.admin-dark-mode .text-slate-800,
+.admin-dark-mode .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+.admin-dark-mode .text-slate-700,
+.admin-dark-mode .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+.admin-dark-mode .text-slate-500,
+.admin-dark-mode .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+/* Subtle dark table headers & alternating rows */
+.admin-dark-mode .bg-slate-50\/50,
+.admin-dark-mode .bg-slate-50\/70,
+.admin-dark-mode .bg-slate-50\/80,
+.admin-dark-mode .bg-slate-50 {
+  background-color: #15223e !important;
+}
+
+.admin-dark-mode .bg-slate-100 {
+  background-color: #1a294b !important;
+}
+
+/* Sophisticated table row hover in dark mode (no harsh white blinding flash) */
+.admin-dark-mode .hover\:bg-slate-50\/60:hover,
+.admin-dark-mode .hover\:bg-slate-50\/70:hover,
+.admin-dark-mode .hover\:bg-slate-50:hover,
+.admin-dark-mode .hover\:bg-slate-100:hover,
+.admin-dark-mode tr:hover {
+  background-color: #192849 !important;
+}
+
+/* Sleek inputs and selects in dark mode */
+.admin-dark-mode input,
+.admin-dark-mode select {
+  background-color: #0b1325 !important;
+  border-color: #243555 !important;
+  color: #e2e8f0 !important;
+}
+
+.admin-dark-mode input:focus,
+.admin-dark-mode select:focus {
+  border-color: var(--admin-primary, #0284c7) !important;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25) !important;
+}
+
+/* Floating labels in dark mode */
+.admin-dark-mode label {
+  background-color: #111c34 !important;
+  color: #94a3b8 !important;
+}
+
+/* Pill badges styling in dark mode */
+.admin-dark-mode .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+  color: #6ee7b7 !important;
+}
+
+.admin-dark-mode .bg-amber-50,
+.admin-dark-mode .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+  color: #fcd34d !important;
+}
+
+.admin-dark-mode .bg-blue-50 {
+  background-color: rgba(2, 132, 199, 0.15) !important;
+  border-color: rgba(2, 132, 199, 0.3) !important;
+  color: #7dd3fc !important;
+}
+
+.admin-dark-mode .bg-purple-50 {
+  background-color: rgba(139, 92, 246, 0.15) !important;
+  border-color: rgba(139, 92, 246, 0.3) !important;
+  color: #c4b5fd !important;
+}
+
+/* Soft badges inside table like Employment type & Work mode */
+.admin-dark-mode .bg-slate-50\/80 {
+  background-color: rgba(15, 23, 42, 0.6) !important;
+  border-color: #243555 !important;
+  color: #cbd5e1 !important;
+}
+
+.admin-dark-mode .border-cyan-400 {
+  border-color: rgba(6, 182, 212, 0.45) !important;
+  background-color: rgba(6, 182, 212, 0.1) !important;
+  color: #67e8f9 !important;
+}
+
+.admin-dark-mode .border-blue-400 {
+  border-color: rgba(59, 130, 246, 0.45) !important;
+  background-color: rgba(59, 130, 246, 0.1) !important;
+  color: #93c5fd !important;
+}
+
+.admin-dark-mode .border-slate-200 {
+  border-color: #243555 !important;
+}
+
+.admin-dark-mode .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1a2744 !important;
+}
+
+/* ─── Bootstrap 5 Corporate Styles & Utilities ────────────────────────────── */
+:root {
+  --bs-font-sans-serif: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif;
+  --bs-primary: #0d6efd;
+  --bs-success: #198754;
+  --bs-info: #0dcaf0;
+  --bs-warning: #ffc107;
+  --bs-danger: #dc3545;
+  --bs-light: #f8f9fa;
+  --bs-dark: #212529;
+  --bs-body-color: #212529;
+  --bs-body-bg: #fff;
+  --bs-border-color: #dee2e6;
+  --bs-border-color-translucent: rgba(0, 0, 0, 0.08);
+}
+
+.bs-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  word-wrap: break-word;
+  background-color: #ffffff;
+  background-clip: border-box;
+  border: 1px solid #e9ecef;
+  border-radius: 0.85rem;
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.035), 0 0.5rem 1rem rgba(0, 0, 0, 0.02);
+  transition: all 0.25s ease-in-out;
+}
+
+.bs-card:hover {
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.06);
+  border-color: #dee2e6;
+}
+
+.bs-card-header {
+  padding: 0.95rem 1.25rem;
+  margin-bottom: 0;
+  background-color: #ffffff;
+  border-bottom: 1px solid #f1f3f5;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.bs-card-body {
+  flex: 1 1 auto;
+  padding: 1.25rem;
+}
+
+.bs-card-footer {
+  padding: 0.85rem 1.25rem;
+  background-color: #fcfdfe;
+  border-top: 1px solid #f1f3f5;
+  border-bottom-right-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+.bs-badge-primary {
+  color: #084298;
+  background-color: #cfe2ff;
+  border: 1px solid #b6d4fe;
+}
+
+.bs-badge-success {
+  color: #0f5132;
+  background-color: #d1e7dd;
+  border: 1px solid #badbcc;
+}
+
+.bs-badge-warning {
+  color: #664d03;
+  background-color: #fff3cd;
+  border: 1px solid #ffecb5;
+}
+
+.bs-badge-danger {
+  color: #842029;
+  background-color: #f8d7da;
+  border: 1px solid #f5c2c7;
+}
+
+.bs-badge-info {
+  color: #055160;
+  background-color: #cff4fc;
+  border: 1px solid #b6effb;
+}
+
+.bs-badge-secondary {
+  color: #495057;
+  background-color: #e9ecef;
+  border: 1px solid #dee2e6;
+}
+
+.admin-dark-mode .bs-card {
+  background-color: #151e32 !important;
+  border-color: #1e293b !important;
+  color: #f8fafc !important;
+  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.2) !important;
+}
+
+.admin-dark-mode .bs-card-header {
+  background-color: #151e32 !important;
+  border-color: #1e293b !important;
+}
+
+.admin-dark-mode .bs-card-footer {
+  background-color: #111827 !important;
+  border-color: #1e293b !important;
+}
+
+

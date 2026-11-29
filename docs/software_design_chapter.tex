@@ -1,0 +1,277 @@
+% ==============================================================================
+% COMSATS University Islamabad, Vehari Campus
+% Department of Computer Science
+% Final Year Project (FYP) - Software Design Document (SDD) Chapter
+% Project Title: AI-Powered Automated Recruitment System
+% Students: Muhammad Islam (FA23-BCS-035), Ahmad Hafeez (FA23-BCS-016)
+% Supervisor: Syed Ammar Yasir
+% Session: Fall 2023 - 2027
+% ==============================================================================
+
+\chapter{Software Design}
+
+\section{Introduction to Software Design}
+This chapter presents the comprehensive software design of the \textbf{AI-Powered Automated Recruitment System}. It translates the business and functional requirements specified in Chapter 3 (SRS) into structured architectural, behavioral, and data models. The primary objective is to establish an authoritative technical blueprint for system implementation, ensuring modularity, loose coupling, maintainability, scalability, and security across all system layers.
+
+The design encompasses high-level architectural patterns, Unified Modeling Language (UML) models (Activity Diagrams, Class Diagram, Sequence Diagrams, State Transition Diagrams), Data Flow Diagrams (Level 1 and Level 2), and relational database schemas with detailed data dictionaries.
+
+\section{Design Methodology and Software Process Model}
+
+\subsection{Design Methodology}
+This project follows an \textbf{Object-Oriented Design (OOD)} and \textbf{Layered Client-Server Architecture} adhering to the \textbf{Model-View-Template / Model-View-Controller (MVT/MVC)} architectural pattern.
+
+The selected methodology ensures modularity, loose coupling, reusability, and scalability based on the following engineering rationales:
+\begin{itemize}
+    \item \textbf{Separation of Concerns:} Strict separation is maintained between the presentation layer (Next.js 16 with React 19), the application programming interface layer (Django REST Framework), the AI intelligence and cloud storage services (\texttt{gemini\_service.py}, \texttt{r2.py}), and the persistent relational database (PostgreSQL 16).
+    \item \textbf{SOLID Principles:}
+    \begin{itemize}
+        \item \textit{Single Responsibility Principle (SRP):} Each component and module possesses a singular responsibility. For example, \texttt{GeminiService} is solely responsible for LLM prompting and schema validation, while \texttt{R2Client} encapsulates object uploads to Cloudflare R2.
+        \item \textit{Open/Closed Principle (OCP):} Cloud storage and AI model interfaces are designed to be open for extension (e.g., swapping to alternative S3 storage or voice providers) without modifying client-facing view controllers.
+        \item \textit{Liskov Substitution Principle (LSP):} Custom user models inherit from Django's \texttt{AbstractUser} preserving all standard authentication and authorization contracts.
+        \item \textit{Interface Segregation Principle (ISP):} Distinct REST serializers isolate candidate-facing data from recruiter management views.
+        \item \textit{Dependency Inversion Principle (DIP):} High-level interview orchestration controllers depend on service abstractions rather than raw network sockets.
+    \end{itemize}
+    \item \textbf{DRY (Don't Repeat Yourself):} Centralized authentication middlewares, JWT validators, and presigned URL generators eliminate redundant boilerplate code.
+\end{itemize}
+
+\subsection{Software Process Model}
+The project was developed using the \textbf{Agile Scrum Methodology} organized into two-week iterative sprints:
+\begin{itemize}
+    \item \textbf{Sprint 1 (Architecture \& Authentication):} Project initialization, PostgreSQL setup, custom \texttt{User} model with Role-Based Access Control (RBAC), and JWT token management.
+    \item \textbf{Sprint 2 (Job \& Resume Management):} Implementation of job creation CRUD, resume file upload endpoints, and multi-format text extraction (\texttt{pdfplumber}, \texttt{python-docx}, Tesseract OCR).
+    \item \textbf{Sprint 3 (ATS Compatibility Engine):} Integration of Google Gemini 3.5 Flash for candidate profile extraction and algorithmic 4-tier match scoring (Overall, Skills, Experience, Education).
+    \item \textbf{Sprint 4 (Cloudflare R2 Integration):} Cloud storage integration targeting bucket \texttt{ai-interview-recording} for candidate resumes, profile avatars, and presigned URL generation.
+    \item \textbf{Sprint 5 (AI Video Interview Room):} Sophia Vance autonomous voice recruiter integration, WebRTC camera feed binding, real-time speech recognition, automatic question progression, and schedule unlock mechanisms.
+    \item \textbf{Sprint 6 (Testing \& Verification):} Anti-retake locks, dedicated results dashboard, system integration testing, and formal SDD documentation.
+\end{itemize}
+
+\section{System Overview}
+The system operates across three primary human actors: \textbf{Recruiter}, \textbf{Candidate}, and \textbf{Administrator}, interacting with three specialized external cloud ecosystems: \textbf{Google Gemini 3.5 Flash}, \textbf{Cloudflare R2 Storage}, and \textbf{Retell AI / Web Speech Voice Engine}.
+
+\begin{figure}[htbp]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering \textbf{[Figure 4.1: System Context Diagram]}\\[0.5em]
+    \textit{Illustrates the boundaries of the AI Recruitment System interacting with Candidates, Recruiters, System Administrators, Google Gemini 3.5 Flash, Cloudflare R2 Bucket, and Voice AI Engine.}}}
+    \caption{Context Diagram of the AI-Powered Automated Recruitment System}
+    \label{fig:context_diagram}
+\end{figure}
+
+The system boundary encompasses the Next.js frontend and the Django REST Framework backend. Third-party cloud services reside strictly outside the boundary and communicate over secured HTTPS REST channels.
+
+\section{Architectural Design}
+The system is structured into five distinct architectural layers:
+\begin{enumerate}
+    \item \textbf{Presentation Layer (Frontend):} Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS. Provides responsive dashboards for recruiters, candidate application portals, and the interactive AI video interview room.
+    \item \textbf{API \& Security Layer (Backend):} Django REST Framework providing stateless endpoints secured by JWT middleware and role permission filters (\texttt{IsCandidate}, \texttt{IsApprovedRecruiter}).
+    \item \textbf{Business Logic Layer:} Core application services including resume text extractors, Gemini semantic parser, interview orchestration managers, and Cloudflare R2 Boto3 clients.
+    \item \textbf{Database Server Layer:} PostgreSQL 16 database storing relational user accounts, job postings, candidate applications, audit timelines, and dialogue transcripts.
+    \item \textbf{Cloud Object Storage Layer:} Cloudflare R2 bucket (\texttt{ai-interview-recording}) storing binary assets (resumes, video chunks, avatars) accessed via presigned URLs.
+\end{enumerate}
+
+\begin{figure}[htbp]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering \textbf{[Figure 4.2: High-Level System Architecture Diagram]}\\[0.5em]
+    \textit{Depicts the 5-tier architecture connecting the Next.js presentation tier, DRF API controllers, business AI modules, PostgreSQL, and Cloudflare R2.}}}
+    \caption{System Architecture Diagram}
+    \label{fig:architecture_diagram}
+\end{figure}
+
+\section{Design Models}
+
+\subsection{Activity Diagrams}
+
+\subsubsection{Module 1: User Management and Authentication}
+Illustrates the user journey from registration, credential validation, password hashing, and role profile instantiation, to JWT token generation.
+
+\subsubsection{Module 2: Job and Candidate Management (ATS Screening)}
+Illustrates job creation by recruiters, resume submission by candidates, multi-format text extraction, Google Gemini semantic parsing, and the calculation of the 4-tier match score (Overall, Skills, Experience, Education).
+
+\subsubsection{Module 3: AI Video Interview Room and Evaluation}
+Illustrates candidate interview initialization, live WebRTC camera binding, Sophia Vance TTS voice question delivery, automatic question progression via 60-second countdown timers, real-time STT chat feed, Cloudflare R2 answer chunk upload, anti-retake locking, and results rendering.
+
+\subsection{Class Diagram}
+The class diagram captures the static object model of the recruitment platform.
+
+\begin{figure}[htbp]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering \textbf{[Figure 4.3: Class Diagram]}\\[0.5em]
+    \textit{Displays classes: User, CandidateProfile, RecruiterProfile, JobOpening, CandidateApplication, InterviewAnswer, GeminiService, and CloudflareR2Service with attributes, methods, and multiplicities.}}}
+    \caption{Class Diagram of the AI Recruitment System}
+    \label{fig:class_diagram}
+\end{figure}
+
+\textbf{Key Classes and Responsibilities:}
+\begin{itemize}
+    \item \texttt{User}: Handles credentials, email, and role authorization (\texttt{admin}, \texttt{recruiter}, \texttt{candidate}).
+    \item \texttt{CandidateProfile} / \texttt{RecruiterProfile}: One-to-one extension storing role-specific metadata and Cloudflare R2 avatar keys.
+    \item \texttt{JobOpening}: Represents job requisitions, technical qualifications, and the \texttt{interview\_duration} parameter (5 vs. 10 minutes).
+    \item \texttt{CandidateApplication}: Manages application state, Google Gemini ATS 4-tier scores, interview status, and Cloudflare R2 resume keys.
+    \item \texttt{InterviewAnswer}: Granular per-question recording model storing speech-to-text transcripts and Cloudflare R2 video object keys.
+    \item \texttt{GeminiService} \& \texttt{CloudflareR2Service}: Encapsulate external LLM inferences and S3 object operations.
+\end{itemize}
+
+\subsection{Sequence Diagrams}
+
+\subsubsection{Sequence Diagram -- User Login}
+Shows the interaction between the User, Next.js frontend, Django \texttt{AuthController}, PostgreSQL database, and SimpleJWT token engine during authentication.
+
+\subsubsection{Sequence Diagram -- Core Recruitment Operation}
+Depicts the comprehensive operational sequence from resume upload, Cloudflare R2 storage, Gemini ATS scoring, interview session creation, per-question TTS/STT looping, Cloudflare R2 video chunk upload, and final interview locking.
+
+\subsection{State Transition Diagrams}
+The candidate application lifecycle transitions through the following discrete states:
+\begin{itemize}
+    \item \textbf{Application Submitted:} Initial candidate submission with resume.
+    \item \textbf{Resume Screened:} Resume text extracted and parsed by Gemini.
+    \item \textbf{Under Review:} Match score below 60\%; queued for manual recruiter review.
+    \item \textbf{Interview Scheduled:} Match score $\ge$ 60\%; dynamic questions generated.
+    \item \textbf{Scheduled Time Locked:} Candidate booked a future slot; room locked until scheduled time arrives.
+    \item \textbf{Interview In Progress:} Candidate actively answering questions in the AI room.
+    \item \textbf{Interview Completed:} All questions answered; results finalized; retakes permanently blocked.
+\end{itemize}
+
+\section{Data Flow Diagrams}
+
+\subsection{Level 1 Data Flow Diagram}
+Decomposes the system into five primary processes:
+\begin{itemize}
+    \item \textbf{Process 1.0 (Authentication \& Access Management):} Authenticates incoming requests and issues JWT claims.
+    \item \textbf{Process 2.0 (Job \& Candidate Management):} Manages job postings and receives candidate applications.
+    \item \textbf{Process 3.0 (Resume Processing \& ATS Compatibility):} Extracts text, parses profiles via Gemini, and generates compatibility scores.
+    \item \textbf{Process 4.0 (AI Voice Interview Orchestration):} Delivers vocal questions, binds camera feed, and records candidate responses.
+    \item \textbf{Process 5.0 (Evaluation \& Cloud Storage Management):} Streams video/audio to Cloudflare R2 and stores finalized evaluation transcripts.
+\end{itemize}
+
+\subsection{Level 2 Data Flow Diagram}
+Decomposes Process 3.0 (Resume Processing) and Process 4.0 (Interview Orchestration) into sub-processes: Text Extraction (3.1), Gemini Profile Parsing (3.2), 4-Tier ATS Scoring (3.3), Dynamic Question Generation (4.1), Sophia Vance TTS Delivery (4.2), and Cloudflare R2 Chunk Streaming (4.4).
+
+\section{Data Design}
+
+\subsection{Entity Relationship Diagram (ERD)}
+The logical data model enforces relational integrity using primary keys, foreign keys, and cascading rules across all entities.
+
+\begin{figure}[htbp]
+    \centering
+    \fbox{\parbox{0.85\textwidth}{\centering \textbf{[Figure 4.4: Entity Relationship Diagram (ERD)]}\\[0.5em]
+    \textit{Illustrates User (1:1 with profiles, 1:N with jobs and applications), JobOpening (1:N with applications), and CandidateApplication (1:N with InterviewAnswer).}}}
+    \caption{Entity Relationship Diagram of the Database}
+    \label{fig:erd_diagram}
+\end{figure}
+
+\subsection{Database Architecture}
+The data tier is engineered as a hybrid persistence architecture:
+\begin{enumerate}
+    \item \textbf{PostgreSQL 16 Relational Engine:} Houses structured entities, indexes, and JSONB fields for audit timelines and dialogue transcripts.
+    \item \textbf{Cloudflare R2 Object Store:} S3-compatible cloud storage bucket (\texttt{ai-interview-recording}) storing heavy binary artifacts with zero egress costs.
+\end{enumerate}
+
+\section{Database Schema Diagram and Data Dictionary}
+
+\subsection{Data Dictionary}
+
+\begin{table}[htbp]
+\centering
+\caption{Data Dictionary -- User Table (\texttt{accounts\_user})}
+\begin{tabular}{|l|l|l|p{6cm}|}
+\hline
+\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
+\texttt{id} & BigInt & PK, Auto-increment & Unique user identifier \\ \hline
+\texttt{email} & VarChar & 254, Unique, Not Null & Official user login email \\ \hline
+\texttt{password} & VarChar & 128, Not Null & Hashed password (PBKDF2/SHA-256) \\ \hline
+\texttt{full\_name} & VarChar & 150, Blank & Full name of the user \\ \hline
+\texttt{role} & VarChar & 20, Choices & User role (\texttt{admin}, \texttt{recruiter}, \texttt{candidate}) \\ \hline
+\texttt{recruiter\_status} & VarChar & 20, Choices & Recruiter status (\texttt{none}, \texttt{pending}, \texttt{approved}) \\ \hline
+\texttt{is\_active} & Boolean & Default True & Account operational status \\ \hline
+\texttt{date\_joined} & DateTime & Auto now add & Account registration timestamp \\ \hline
+\end{tabular}
+\label{tab:user_table}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Data Dictionary -- Job Opening Table (\texttt{jobs\_jobopening})}
+\begin{tabular}{|l|l|l|p{6cm}|}
+\hline
+\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
+\texttt{id} & VarChar & 64, PK (\texttt{job-xxxxxxxx}) & Unique job identifier \\ \hline
+\texttt{title} & VarChar & 200, Not Null & Requisition designation \\ \hline
+\texttt{company} & VarChar & 150, Not Null & Hiring company name \\ \hline
+\texttt{department} & VarChar & 150, Default 'Engineering' & Corporate department \\ \hline
+\texttt{employment\_type} & VarChar & 50, Default 'Full Time' & Employment mode \\ \hline
+\texttt{interview\_duration}& VarChar & 50, Default '5 minutes' & Dictates question count (5 vs. 10) \\ \hline
+\texttt{technical\_skills} & JSONB & Default \texttt{[]} & Required skill inventory \\ \hline
+\texttt{created\_by\_id} & BigInt & FK $\to$ \texttt{accounts\_user.id} & Sponsoring recruiter \\ \hline
+\end{tabular}
+\label{tab:job_table}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Data Dictionary -- Candidate Application Table (\texttt{jobs\_candidateapplication})}
+\begin{tabular}{|l|l|l|p{6cm}|}
+\hline
+\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
+\texttt{id} & VarChar & 64, PK (\texttt{cand-xxxxxxxx}) & Unique application identifier \\ \hline
+\texttt{job\_id} & VarChar & 64, FK $\to$ \texttt{JobOpening.id} & Associated job opening \\ \hline
+\texttt{candidate\_id} & BigInt & FK $\to$ \texttt{User.id} & Applicant user record \\ \hline
+\texttt{name} & VarChar & 150, Not Null & Candidate full name \\ \hline
+\texttt{status} & VarChar & 50, Default 'Application Submitted'& Pipeline stage \\ \hline
+\texttt{match\_score} & Integer & Range: 0--100 & Overall Gemini ATS Match Score \\ \hline
+\texttt{skills\_match\_score}& Integer & Range: 0--100 & Technical Skills Alignment Score \\ \hline
+\texttt{experience\_match\_score}& Integer & Range: 0--100 & Experience Alignment Score \\ \hline
+\texttt{education\_match\_score} & Integer & Range: 0--100 & Education Qualification Score \\ \hline
+\texttt{overall\_score} & Integer & Range: 0--100 & Final evaluated interview score \\ \hline
+\texttt{scheduled\_interview\_at}& DateTime & Nullable & Scheduled interview timestamp \\ \hline
+\texttt{resume\_r2\_key} & VarChar & 500, Blank & Cloudflare R2 object path for resume \\ \hline
+\texttt{transcript} & JSONB & Default \texttt{[]} & Real-time chat dialogue archive \\ \hline
+\end{tabular}
+\label{tab:app_table}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Data Dictionary -- Interview Answer Table (\texttt{jobs\_interviewanswer})}
+\begin{tabular}{|l|l|l|p{6cm}|}
+\hline
+\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
+\texttt{id} & BigInt & PK, Auto-increment & Answer record identifier \\ \hline
+\texttt{application\_id} & VarChar & 64, FK $\to$ \texttt{Application.id} & Linked application \\ \hline
+\texttt{question\_id} & VarChar & 150, Not Null & Question identity string \\ \hline
+\texttt{transcript} & Text & Blank & Verbal answer transcript text \\ \hline
+\texttt{recording\_object\_key}& VarChar & 500, Blank & Cloudflare R2 video chunk key \\ \hline
+\texttt{recording\_size} & BigInt & Nullable & Video file size in bytes \\ \hline
+\texttt{upload\_status} & VarChar & 20, Choices & Upload state (\texttt{pending}, \texttt{uploaded}) \\ \hline
+\end{tabular}
+\label{tab:answer_table}
+\end{table}
+
+\section{Database Tables and Collections}
+
+\subsection{User Collection / Table}
+Stores authentication identities, encrypted password hashes, and links to specialized \texttt{CandidateProfile} and \texttt{RecruiterProfile} instances.
+
+\subsection{Core Data Collection}
+Encapsulates \texttt{JobOpening}, \texttt{CandidateApplication}, and \texttt{InterviewAnswer}. Enforces strict data consistency through Django ORM validation.
+
+\subsection{Relationships Between Tables}
+\begin{itemize}
+    \item One-to-One (1:1): \texttt{User} $\leftrightarrow$ \texttt{CandidateProfile}; \texttt{User} $\leftrightarrow$ \texttt{RecruiterProfile}.
+    \item One-to-Many (1:N): \texttt{User} $\to$ \texttt{JobOpening}; \texttt{JobOpening} $\to$ \texttt{CandidateApplication}; \texttt{CandidateApplication} $\to$ \texttt{InterviewAnswer}.
+\end{itemize}
+
+\subsection{Security and Data Integrity}
+\begin{itemize}
+    \item \textbf{Cryptographic Hashing:} Passwords hashed with salt via PBKDF2/SHA-256.
+    \item \textbf{Presigned Cloudflare R2 URLs:} Direct storage credentials are never exposed; media streams use time-limited presigned URLs (TTL 3600s).
+    \item \textbf{Anti-Tampering Constraints:} Composite constraint \texttt{unique\_interview\_answer\_question} prevents overwriting recorded answers.
+\end{itemize}
+
+\subsection{Scalability Considerations}
+\begin{itemize}
+    \item \textbf{Zero Database Bloat:} All large binary media files are routed to Cloudflare R2.
+    \item \textbf{Stateless API Architecture:} REST endpoints scale horizontally behind Gunicorn and Nginx.
+    \item \textbf{Database Indexing:} Foreign keys, unique email constraints, and query filters are indexed in PostgreSQL.
+\end{itemize}
+
+\section{Chapter Summary}
+This chapter presented the comprehensive software design for the AI-Powered Automated Recruitment System. The layered architectural model decouples user interface delivery, REST API management, AI inference services, relational data storage, and cloud object hosting. Detailed UML behavioral diagrams, Data Flow Diagrams, and complete database schemas establish a formal engineering specification that faithfully realizes all requirements defined in the SRS, preparing the project for production implementation and verification.

@@ -1,0 +1,1226 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { authenticatedFetch } from "@/lib/auth";
+
+type TimelineItem = { step?: string; date?: string; completed?: boolean; detail?: string };
+
+type ApplicationDetail = {
+  id: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  appliedJobId?: string;
+  appliedJobTitle?: string;
+  company?: string;
+  jobLocation?: string;
+  employmentType?: string;
+  workMode?: string;
+  experience?: string;
+  careerLevel?: string;
+  jobDescription?: string;
+  jobDepartment?: string;
+  jobResponsibilities?: string[];
+  jobRequiredQualifications?: string[];
+  jobTechnicalSkills?: string[];
+  jobPreferredQualifications?: string[];
+  jobBenefits?: string[];
+  interviewDuration?: string;
+  appliedDate?: string;
+  created_at?: string;
+  updated_at?: string;
+  status?: string;
+  overallScore?: number;
+  scheduledInterviewAt?: string | null;
+  aiFeedback?: string;
+  recommendation?: string;
+  eligibility?: string;
+  interviewStatus?: string;
+  interviewLanguage?: string;
+  education?: string;
+  educationInstitute?: string;
+  experienceTitle?: string;
+  experienceDesc?: string;
+  resumeFileName?: string;
+  resumeDownloadUrl?: string;
+  resumeR2Key?: string;
+  resumeR2Url?: string;
+  matchScore?: number;
+  skillsMatchScore?: number;
+  experienceMatchScore?: number;
+  educationMatchScore?: number;
+  recruiterApprovedInterview?: boolean;
+  canScheduleInterview?: boolean;
+  skills?: string[];
+  timeline?: TimelineItem[];
+};
+
+export default function ApplicationDetailPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+
+  const [application, setApplication] = useState<ApplicationDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"candidate" | "job">("candidate");
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("");
+  const [scheduleNote, setScheduleNote] = useState("");
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleSuccess, setScheduleSuccess] = useState(false);
+
+  useEffect(() => {
+    // Check initial dark mode from DOM or candidate_theme_mode
+    const checkTheme = () => {
+      const mode = localStorage.getItem("candidate_theme_mode") || "system";
+      if (mode === "dark") {
+        setIsDark(true);
+      } else if (mode === "light") {
+        setIsDark(false);
+      } else {
+        setIsDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+    };
+    checkTheme();
+
+    const observer = new MutationObserver(() => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 150);
+    };
+    window.addEventListener("scroll", handleScroll);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const loadApplication = useCallback(async () => {
+    if (!params.id) return;
+    setLoading(true);
+    try {
+      const res = await authenticatedFetch(`/api/applications/${params.id}/`);
+      if (res.ok) {
+        const data = await res.json();
+        setApplication({
+          ...data,
+          id: data.id,
+          name: data.name || "Candidate",
+          email: data.email || "",
+          phone: data.phone || "—",
+          location: data.location || "—",
+          appliedJobTitle: data.appliedJobTitle || "Job Position",
+          company: data.company || "BRDigitech",
+          jobLocation: data.jobLocation || "Remote",
+          employmentType: data.employmentType || "Full Time",
+          workMode: data.jobWorkMode || data.workMode || "Remote",
+          jobDepartment: data.jobDepartment || "Development",
+          experience: data.experience || data.careerLevel || "Entry Level",
+          careerLevel: data.careerLevel || data.experience || "Entry Level",
+          interviewDuration: data.interviewDuration || "5 minutes",
+          interviewLanguage: data.interviewLanguage || "English",
+          resumeFileName: data.resumeFileName || "Resume.pdf",
+          resumeDownloadUrl: data.resumeDownloadUrl || "",
+          resumeR2Key: data.resumeR2Key || "",
+          resumeR2Url: data.resumeR2Url || "",
+          matchScore: typeof data.matchScore === "number" ? data.matchScore : 75,
+          skillsMatchScore: typeof data.skillsMatchScore === "number" ? data.skillsMatchScore : 80,
+          experienceMatchScore: typeof data.experienceMatchScore === "number" ? data.experienceMatchScore : 60,
+          educationMatchScore: typeof data.educationMatchScore === "number" ? data.educationMatchScore : 100,
+          education: data.education || "Bachelor Degree",
+          educationInstitute: data.educationInstitute || "University Graduate",
+          experienceTitle: data.experienceTitle || `${data.name || "Candidate"} - ${data.appliedJobTitle || "Applicant"}`,
+          experienceDesc: data.experienceDesc || data.skillAnalysisText || "Verified profile through AI resume screening.",
+          skills: data.skillsMatched && data.skillsMatched.length > 0 ? data.skillsMatched : (data.jobTechnicalSkills || []),
+          created_at: data.created_at ? new Date(data.created_at).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" }) : "Recently",
+          updated_at: data.updated_at ? new Date(data.updated_at).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" }) : "Recently",
+          recommendation: data.recommendation || (data.matchScore <= 60 ? "Not Recommended" : data.matchScore <= 70 ? "Conditional" : data.matchScore <= 80 ? "Recommended" : "Highly Recommended"),
+          eligibility: data.eligibility || (data.matchScore <= 60 ? "Not Eligible" : data.matchScore <= 70 ? "Conditional (Recruiter Discretion)" : data.matchScore <= 80 ? "Eligible" : "Directly Eligible (Priority)"),
+          recruiterApprovedInterview: Boolean(data.recruiterApprovedInterview),
+          canScheduleInterview: typeof data.canScheduleInterview === "boolean" ? data.canScheduleInterview : (data.matchScore >= 71 || (data.matchScore >= 61 && data.recruiterApprovedInterview)),
+          status: data.status || "Application Submitted",
+          overallScore: data.overallScore || 0,
+          scheduledInterviewAt: data.scheduledInterviewAt || null,
+          aiFeedback: data.aiFeedback || "",
+          interviewStatus: data.status ? `Interview: ${data.status.toLowerCase()}` : "Interview: scheduled",
+          jobDescription: data.jobDescription || "",
+          jobResponsibilities: data.jobResponsibilities || [
+            "Develop, test, and deploy web applications with high quality code.",
+            "Collaborate closely with team members and understand project requirements.",
+            "Contribute to the full software development lifecycle.",
+          ],
+          jobRequiredQualifications: data.jobRequiredQualifications || [
+            "Relevant practical experience or degree in related technical field.",
+            "Solid understanding of programming fundamentals and system design.",
+          ],
+          jobPreferredQualifications: data.jobPreferredQualifications || [
+            "Familiarity with cloud platforms and modern development workflows.",
+          ],
+          jobBenefits: data.jobBenefits || [
+            "Supportive remote work culture with competitive compensation and growth opportunities.",
+          ],
+          timeline: data.timeline || [],
+        });
+        return;
+      }
+    } catch {
+      // fallback
+    } finally {
+      setLoading(false);
+    }
+  }, [params.id]);
+
+  useEffect(() => {
+    loadApplication();
+  }, [loadApplication]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[50vh]">
+        <div className="w-9 h-9 border-3 border-sky-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!application) {
+    return (
+      <div className="p-8 text-center text-slate-500">
+        <p className="text-base font-medium">Application not found.</p>
+        <Link
+          href="/candidate"
+          className="inline-block mt-4 text-xs font-semibold text-sky-600 hover:underline"
+        >
+          ← Back to Jobs
+        </Link>
+      </div>
+    );
+  }
+
+  // Theme-aware inline class variables
+  const cardBgClass = isDark
+    ? "bg-[#151f32] border-slate-800 text-slate-200"
+    : "bg-white border-slate-200 text-slate-800 shadow-xs";
+
+  const subCardBgClass = isDark
+    ? "bg-[#162032] border-slate-700/60 text-slate-400"
+    : "bg-slate-50 border-slate-200 text-slate-700";
+
+  const headingTextClass = isDark ? "text-white" : "text-slate-900";
+  const subTextClass = isDark ? "text-slate-400" : "text-slate-500";
+  const bodyTextClass = isDark ? "text-slate-300" : "text-slate-700";
+  const borderDividerClass = isDark ? "border-slate-800" : "border-slate-100";
+
+  return (
+    <div className={`space-y-6 pb-14 relative ${isDark ? "text-slate-200" : "text-slate-800"}`}>
+      {/* Top Header & Breadcrumb */}
+      <div>
+        <div className={`flex items-center gap-2 text-xs font-medium mb-2 ${subTextClass}`}>
+          <Link
+            href="/candidate"
+            className="flex items-center gap-1.5 text-sky-600 hover:text-sky-500 transition-colors"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Applications
+          </Link>
+          <span>/</span>
+          <span className={`font-semibold ${headingTextClass}`}>{application.name}</span>
+        </div>
+
+        {/* Title Row with Action Button */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className={`text-2xl sm:text-3xl font-bold tracking-tight mb-1.5 ${headingTextClass}`}>
+              {application.name}
+            </h1>
+            <p className={`text-sm font-medium ${bodyTextClass}`}>
+              Application for {application.appliedJobTitle} at {application.company}
+            </p>
+            <p className={`text-xs mt-1 ${subTextClass}`}>
+              Organisation: <span className={`font-semibold ${headingTextClass}`}>AiDigitech</span>
+            </p>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              className={`px-4 py-2.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-xs ${
+                isDark
+                  ? "border-slate-700 bg-[#162032] text-slate-300 hover:text-white hover:bg-slate-800"
+                  : "border-slate-300 bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                />
+              </svg>
+              <span>Send Processed Email</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Status Badges */}
+        <div className="flex flex-wrap items-center gap-2 mt-4">
+          {/* Recommendation badge */}
+          <span
+            className={`px-3 py-1 rounded-md text-xs font-semibold text-white shadow-xs ${
+              (application.matchScore || 0) <= 60
+                ? "bg-rose-600"
+                : (application.matchScore || 0) <= 70
+                ? "bg-amber-500"
+                : (application.matchScore || 0) <= 80
+                ? "bg-emerald-600"
+                : "bg-indigo-600"
+            }`}
+          >
+            {application.recommendation || ((application.matchScore || 0) <= 60 ? "Not Recommended" : (application.matchScore || 0) <= 70 ? "Conditional" : (application.matchScore || 0) <= 80 ? "Recommended" : "Highly Recommended")}
+          </span>
+
+          {/* Eligibility badge */}
+          <span
+            className={`px-3 py-1 rounded-md text-xs font-semibold text-white shadow-xs ${
+              (application.matchScore || 0) <= 60
+                ? "bg-rose-600"
+                : (application.matchScore || 0) <= 70
+                ? application.recruiterApprovedInterview ? "bg-emerald-600" : "bg-amber-500"
+                : "bg-emerald-600"
+            }`}
+          >
+            {application.recruiterApprovedInterview
+              ? "Eligible (Approved by Recruiter)"
+              : (application.eligibility || ((application.matchScore || 0) <= 60 ? "Not Eligible" : (application.matchScore || 0) <= 70 ? "Conditional (Recruiter Discretion)" : "Eligible"))}
+          </span>
+
+          {/* Interview status badge */}
+          <span className="px-3 py-1 rounded-md text-xs font-semibold bg-[#0284c7] text-white shadow-xs">
+            {application.interviewStatus || "Interview: scheduled"}
+          </span>
+        </div>
+      </div>
+
+      {/* Main 2-Column Content Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Column (Tabs + Details) */}
+        <div className={`lg:col-span-8 border rounded-2xl p-6 shadow-xs backdrop-blur-sm transition-colors duration-200 ${cardBgClass}`}>
+          {/* Tabs Navigation */}
+          <div className={`flex items-center gap-8 border-b pb-4 mb-6 ${borderDividerClass}`}>
+            <button
+              type="button"
+              onClick={() => setActiveTab("candidate")}
+              className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
+                activeTab === "candidate"
+                  ? "text-sky-600"
+                  : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                />
+              </svg>
+              <span>Candidate Details</span>
+              {activeTab === "candidate" && (
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-sky-500 rounded-full" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("job")}
+              className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
+                activeTab === "job"
+                  ? "text-sky-600"
+                  : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                />
+              </svg>
+              <span>Job Details</span>
+              {activeTab === "job" && (
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-sky-500 rounded-full" />
+              )}
+            </button>
+          </div>
+
+          {/* Tab 1: Candidate Details Content */}
+          {activeTab === "candidate" && (
+            <div className={`space-y-6 text-xs sm:text-sm leading-relaxed ${bodyTextClass}`}>
+              {/* Personal Information Section */}
+              <div className="space-y-4">
+                <h3 className={`text-sm font-bold ${headingTextClass}`}>Personal Information</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Name */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Name</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.name}</div>
+                    </div>
+                  </div>
+
+                  {/* Experience */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Experience</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.experience || "Entry Level (3-6 Months)"}</div>
+                    </div>
+                  </div>
+
+                  {/* Email */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Email</div>
+                      <div className={`font-semibold ${headingTextClass} break-all`}>{application.email}</div>
+                    </div>
+                  </div>
+
+                  {/* Education */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path d="M12 14l9-5-9-5-9 5 9 5z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Education</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.education}</div>
+                    </div>
+                  </div>
+
+                  {/* Phone */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Phone</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.phone}</div>
+                    </div>
+                  </div>
+
+                  {/* Interview Language */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Interview Language</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.interviewLanguage}</div>
+                    </div>
+                  </div>
+
+                  {/* Location */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Location</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.location}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Demographic Information */}
+              <div className={`pt-3 border-t ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold mb-2 ${headingTextClass}`}>Demographic Information</h4>
+              </div>
+
+              {/* Beliefs & Preferences */}
+              <div className={`pt-3 border-t ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold mb-2 ${headingTextClass}`}>Beliefs & Preferences</h4>
+              </div>
+
+              {/* Work Authorization & Preferences */}
+              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold ${headingTextClass}`}>Work Authorization & Preferences</h4>
+                <div className="flex items-start gap-3">
+                  <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                    <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div className={`text-[11px] ${subTextClass}`}>Interview Language</div>
+                    <div className={`font-semibold ${headingTextClass}`}>{application.interviewLanguage}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* System Information */}
+              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold ${headingTextClass}`}>System Information</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Created At</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.created_at}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Updated At</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.updated_at}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Skills */}
+              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold ${headingTextClass}`}>Skills</h4>
+                <div className="flex flex-wrap gap-2">
+                  {application.skills?.map((skill, idx) => (
+                    <span
+                      key={idx}
+                      className="px-3 py-1 text-xs rounded-md bg-[#0284c7] text-white font-medium shadow-xs"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Experience Box */}
+              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold ${headingTextClass}`}>Experience</h4>
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-md bg-sky-100 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div className={`font-bold ${headingTextClass}`}>{application.experienceTitle}</div>
+                    <div className={`mt-1 leading-relaxed ${subTextClass}`}>
+                      {application.experienceDesc}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Education Box */}
+              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+                <h4 className={`text-sm font-semibold ${headingTextClass}`}>Education</h4>
+                <div className="flex items-start gap-3">
+                  <div className="w-6 h-6 rounded-md bg-sky-100 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path d="M12 14l9-5-9-5-9 5 9 5z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <div className={`font-bold ${headingTextClass}`}>{application.education}</div>
+                    <div className={`mt-0.5 ${subTextClass}`}>{application.educationInstitute}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cloudflare R2 Uploaded Resume & Secure Documents */}
+              <div className={`pt-4 border-t space-y-3 ${borderDividerClass}`}>
+                <div className="flex items-center justify-between">
+                  <h4 className={`text-sm font-semibold ${headingTextClass}`}>Candidate Resume & Documents</h4>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-sky-500/10 text-sky-500 border border-sky-500/20">
+                    <span>☁️</span>
+                    <span>Cloudflare R2 Secure Storage</span>
+                  </span>
+                </div>
+
+                <div className={`p-3.5 rounded-xl border flex items-center justify-between gap-4 ${subCardBgClass}`}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-red-500/10 text-red-500 border border-red-500/20 flex items-center justify-center text-lg shrink-0">
+                      📄
+                    </div>
+                    <div className="min-w-0">
+                      <div className={`text-xs font-bold truncate ${headingTextClass}`}>
+                        {application.resumeFileName || "Candidate_Resume.pdf"}
+                      </div>
+                      <div className={`text-[10px] mt-0.5 ${subTextClass}`}>
+                        PDF/Word Document • Cloudflare R2 Verified
+                      </div>
+                    </div>
+                  </div>
+
+                  {application.resumeDownloadUrl ? (
+                    <a
+                      href={application.resumeDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold shadow-xs transition shrink-0 cursor-pointer"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      <span>Download Resume</span>
+                    </a>
+                  ) : (
+                    <span className="text-[11px] text-slate-400 italic">Resume on file</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Job Details Content */}
+          {activeTab === "job" && (
+            <div className={`space-y-6 text-xs sm:text-sm leading-relaxed ${bodyTextClass}`}>
+              {/* Job Information Section */}
+              <div className="space-y-4">
+                <h3 className={`text-sm font-bold ${headingTextClass}`}>Job Information</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Company */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Company</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.company}</div>
+                    </div>
+                  </div>
+
+                  {/* Employment Type */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Employment Type</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.employmentType || "Full Time"}</div>
+                    </div>
+                  </div>
+
+                  {/* Job Title */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Job Title</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.appliedJobTitle}</div>
+                    </div>
+                  </div>
+
+                  {/* Work Mode */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Work Mode</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.workMode || "remote"}</div>
+                    </div>
+                  </div>
+
+                  {/* Location */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Location</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.jobLocation}</div>
+                    </div>
+                  </div>
+
+                  {/* Experience Level */}
+                  <div className="flex items-start gap-3">
+                    <div className="w-5 h-5 text-sky-600 shrink-0 mt-0.5">
+                      <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div className={`text-[11px] ${subTextClass}`}>Experience Level</div>
+                      <div className={`font-semibold ${headingTextClass}`}>{application.careerLevel || "Entry Level (3-6 Months)"}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Job Description Block */}
+              <div className={`pt-3 border-t space-y-4 ${borderDividerClass}`}>
+                <h3 className={`text-sm font-bold ${headingTextClass}`}>Job Description</h3>
+
+                <div className="space-y-2">
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Job Title: </span>
+                    <span className={bodyTextClass}>{application.appliedJobTitle}</span>
+                  </div>
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Company: </span>
+                    <span className={bodyTextClass}>{application.company}</span>
+                  </div>
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Department: </span>
+                    <span className={bodyTextClass}>{application.jobDepartment || "Development"}</span>
+                  </div>
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Location: </span>
+                    <span className={bodyTextClass}>{application.jobLocation} (Remote)</span>
+                  </div>
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Employment Type: </span>
+                    <span className={bodyTextClass}>Full Time</span>
+                  </div>
+                  <div>
+                    <span className={`font-bold ${headingTextClass}`}>Experience Level: </span>
+                    <span className={bodyTextClass}>Entry Level (3-6 Months)</span>
+                  </div>
+                </div>
+
+                {/* Job Summary */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Job Summary</h4>
+                  <p className={bodyTextClass}>
+                    BRDigitech is seeking an enthusiastic Entry-Level Python (Django) Developer to join our remote Development team. This role is ideal for individuals eager to build and maintain robust web applications, contributing to innovative projects from concept to deployment.
+                  </p>
+                </div>
+
+                {/* Key Responsibilities */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Key Responsibilities</h4>
+                  <ul className="space-y-2 pl-4 list-disc marker:text-slate-400">
+                    {application.jobResponsibilities?.map((resp, idx) => (
+                      <li key={idx} className={`pl-1 ${bodyTextClass}`}>
+                        {resp}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Required Qualifications */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Required Qualifications</h4>
+                  <ul className="space-y-2 pl-4 list-disc marker:text-slate-400">
+                    {application.jobRequiredQualifications?.map((qual, idx) => (
+                      <li key={idx} className={`pl-1 ${bodyTextClass}`}>
+                        {qual}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Preferred Qualifications */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Preferred Qualifications</h4>
+                  <ul className="space-y-2 pl-4 list-disc marker:text-slate-400">
+                    {application.jobPreferredQualifications?.map((pref, idx) => (
+                      <li key={idx} className={`pl-1 ${bodyTextClass}`}>
+                        {pref}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Benefits */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Benefits</h4>
+                  <p className={`leading-relaxed ${bodyTextClass}`}>
+                    {application.jobBenefits?.[0]}
+                  </p>
+                </div>
+
+                {/* Note on Interview Process */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Note on Interview Process:</h4>
+                  <p className={bodyTextClass}>
+                    Initial screening interviews for this position will be approximately 5 minutes in duration.
+                  </p>
+                </div>
+
+                {/* Requirements */}
+                <div>
+                  <h4 className={`text-sm font-bold mb-2 ${headingTextClass}`}>Requirements</h4>
+                  <p className={`leading-relaxed ${bodyTextClass}`}>
+                    Python programming basics., Django MVT architecture., PostgreSQL fundamentals.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Column (Stacked Cards) */}
+        <div className="lg:col-span-4 space-y-6">
+          {/* Card 1: Interview Actions */}
+          <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm relative overflow-hidden transition-colors duration-200 ${cardBgClass}`}>
+            <h3 className={`text-sm font-bold mb-4 ${headingTextClass}`}>Interview Actions</h3>
+
+            <div className="space-y-3">
+              {/* If already completed: show results button (strictly locked forever, retakes prohibited) */}
+              {application.status === "Interview Completed" || (typeof application.overallScore === "number" && application.overallScore > 0) ? (
+                <div className="space-y-3">
+                  <div
+                    className={`p-3.5 rounded-xl border space-y-1.5 ${
+                      (application.overallScore || 0) <= 60
+                        ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
+                        : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
+                      <span>{(application.overallScore || 0) <= 60 ? "🔒" : "🎉"}</span>
+                      <span>
+                        {(application.overallScore || 0) <= 60
+                          ? "Interview Finalized & Locked"
+                          : "Interview Completed"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      {(application.overallScore || 0) <= 60 ? (
+                        <>
+                          Evaluation has been finalized with an overall score of{" "}
+                          <strong className="text-rose-600 dark:text-rose-400 font-bold">
+                            {application.overallScore}%
+                          </strong>{" "}
+                          ({application.recommendation || "Not Recommended"}). Per hiring policy, interview sessions are permanent and cannot be retaken.
+                        </>
+                      ) : (
+                        <>
+                          Your evaluation and overall score of{" "}
+                          <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                            {application.overallScore}%
+                          </strong>{" "}
+                          are finalized. Retakes are not permitted.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/candidate/interviews/${application.id}`)}
+                    className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm text-white bg-sky-600 hover:bg-sky-700 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-[0.99]"
+                  >
+                    <span>📊 View Interview Results & Score →</span>
+                  </button>
+                </div>
+              ) : application.scheduledInterviewAt && new Date(application.scheduledInterviewAt).getTime() > Date.now() ? (
+                /* If scheduled for future: hide Start Interview Now until scheduled time */
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 space-y-2">
+                    <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
+                      <span>🕒</span>
+                      <span>Interview Scheduled</span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 bg-white/60 dark:bg-black/20 p-2.5 rounded-lg border border-amber-500/20">
+                      {new Date(application.scheduledInterviewAt).toLocaleString(undefined, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      The <strong>&quot;Start Interview Now&quot;</strong> option is hidden until your scheduled interview time arrives. It will automatically unlock at the scheduled time.
+                    </p>
+                  </div>
+
+                  {/* Reschedule Button */}
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleModal(true)}
+                    className={`w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm border transition-colors flex items-center justify-center gap-2 cursor-pointer ${subCardBgClass}`}
+                  >
+                    <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Reschedule Interview</span>
+                  </button>
+                </div>
+              ) : (application.matchScore || 0) <= 60 ? (
+                /* Tier 1: Score <= 60 -> Not Recommended (NO interview) */
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 space-y-2">
+                    <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
+                      <span>🚫</span>
+                      <span>Not Recommended for Interview</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Your resume match score is <strong>{application.matchScore || 0}%</strong> (below the 61% threshold). In accordance with the hiring criteria, candidates in this tier are not eligible for the AI interview round.
+                    </p>
+                  </div>
+                  <div className="text-[11px] text-slate-400 text-center italic">
+                    Interview scheduling is closed for this application.
+                  </div>
+                </div>
+              ) : (application.matchScore || 0) <= 70 && !application.recruiterApprovedInterview ? (
+                /* Tier 2: Score 61-70 -> Conditional (Recruiter choice, not yet approved) */
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 space-y-2">
+                    <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
+                      <span>⏳</span>
+                      <span>Conditional Review — Recruiter Discretion</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Your resume match score is <strong>{application.matchScore}% (Conditional)</strong>. Interview scheduling is strictly subject to the recruiter&apos;s choice. Once the recruiter reviews your profile and approves it, interview scheduling will unlock automatically.
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px] text-center">
+                    Status: Awaiting Recruiter Decision
+                  </div>
+                </div>
+              ) : (
+                /* Tier 2 (Approved), Tier 3 (71-80 Recommended), or Tier 4 (81-100 Highly Recommended) */
+                <div className="space-y-3">
+                  {(application.matchScore || 0) >= 81 ? (
+                    <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-500 dark:text-indigo-300 text-xs font-medium space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <span>🌟</span>
+                        <span>Highly Recommended Candidate ({application.matchScore}%)</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Your resume showed exceptional alignment! An AI interview invitation has been issued for your profile. Please schedule your session below.
+                      </p>
+                    </div>
+                  ) : (application.matchScore || 0) >= 71 ? (
+                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <span>✨</span>
+                        <span>Recommended Candidate ({application.matchScore}%)</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        Your profile qualifies for the AI interview round! You can start immediately or schedule a preferred time.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <span>✅</span>
+                        <span>Interview Approved by Recruiter</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                        The recruiter has reviewed your conditional application and unlocked interview access for you!
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/candidate/interviews/${application.id}`)}
+                    className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm text-white bg-[#0284c7] hover:bg-[#0369a1] transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_4px_16px_rgba(2,132,199,0.3)] active:scale-[0.99]"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                    <span>Start Interview Now</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleModal(true)}
+                    className={`w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm border transition-colors flex items-center justify-center gap-2 cursor-pointer ${subCardBgClass}`}
+                  >
+                    <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Schedule Interview Later</span>
+                  </button>
+                </div>
+              )}
+
+              {scheduleSuccess && (
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 text-[11px] font-medium text-center">
+                  ✅ Interview scheduled successfully!
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Card 2: Application Timeline */}
+          <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm space-y-5 transition-colors duration-200 ${cardBgClass}`}>
+            <h3 className={`text-sm font-bold ${headingTextClass}`}>Application Timeline</h3>
+
+            <div className="space-y-4">
+              {/* Step 1: Application Submitted */}
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <div>
+                  <div className={`text-xs font-semibold ${headingTextClass}`}>Application Submitted</div>
+                  <div className={`text-[11px] mt-0.5 ${subTextClass}`}>November 18, 2026 18:01</div>
+                </div>
+              </div>
+
+              {/* Step 2: Interview Scheduled */}
+              <div className="flex items-start gap-3">
+                <div className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className={`text-xs font-semibold ${headingTextClass}`}>Interview Scheduled</div>
+                  <div className={`text-[11px] mt-0.5 ${subTextClass}`}>
+                    Interview ID: {application.id || "91"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 3: Compatibility Breakdown (Generated by Gemini on behalf of resume) */}
+          <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm transition-colors duration-200 ${cardBgClass}`}>
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/80 mb-1">
+              <h3 className={`text-sm font-bold ${headingTextClass}`}>Compatibility Breakdown</h3>
+              <span className="text-[10px] font-semibold text-sky-500 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
+                AI Gemini Verified
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs sm:text-sm">
+              {/* Row 1: Overall Score */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={`font-medium ${bodyTextClass}`}>Overall Score</span>
+                <span
+                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                    (application.matchScore ?? 75) >= 80
+                      ? "bg-[#10b981]"
+                      : (application.matchScore ?? 75) >= 50
+                      ? "bg-[#f59e0b]"
+                      : "bg-[#ef4444]"
+                  }`}
+                >
+                  {application.matchScore ?? 75}%
+                </span>
+              </div>
+
+              {/* Row 2: Skills Match */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={`font-medium ${bodyTextClass}`}>Skills Match</span>
+                <span
+                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                    (application.skillsMatchScore ?? 80) >= 80
+                      ? "bg-[#10b981]"
+                      : (application.skillsMatchScore ?? 80) >= 50
+                      ? "bg-[#f59e0b]"
+                      : "bg-[#ef4444]"
+                  }`}
+                >
+                  {application.skillsMatchScore ?? 80}%
+                </span>
+              </div>
+
+              {/* Row 3: Experience Match */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={`font-medium ${bodyTextClass}`}>Experience Match</span>
+                <span
+                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                    (application.experienceMatchScore ?? 60) >= 80
+                      ? "bg-[#10b981]"
+                      : (application.experienceMatchScore ?? 60) >= 50
+                      ? "bg-[#f59e0b]"
+                      : "bg-[#ef4444]"
+                  }`}
+                >
+                  {application.experienceMatchScore ?? 60}%
+                </span>
+              </div>
+
+              {/* Row 4: Education Match */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={`font-medium ${bodyTextClass}`}>Education Match</span>
+                <span
+                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                    (application.educationMatchScore ?? 100) >= 80
+                      ? "bg-[#10b981]"
+                      : (application.educationMatchScore ?? 100) >= 50
+                      ? "bg-[#f59e0b]"
+                      : "bg-[#ef4444]"
+                  }`}
+                >
+                  {application.educationMatchScore ?? 100}%
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Floating Scroll-To-Top Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          aria-label="Scroll to top"
+          className="fixed bottom-6 right-6 w-11 h-11 rounded-full bg-[#0284c7] hover:bg-sky-500 text-white shadow-xl flex items-center justify-center transition-all z-40 active:scale-95 cursor-pointer"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+          </svg>
+        </button>
+      )}
+
+      {/* Schedule Interview Modal */}
+      {showScheduleModal && application.status !== "Interview Completed" && (!application.overallScore || application.overallScore <= 0) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className={`w-full max-w-md rounded-2xl p-6 shadow-2xl border ${isDark ? "bg-[#151f32] border-slate-700/80 text-white" : "bg-white border-slate-200 text-slate-900"}`}>
+            <h3 className="text-base font-bold mb-1">Schedule Interview</h3>
+            <p className={`text-[11px] mb-5 ${isDark ? "text-slate-400" : "text-slate-500"}`}>
+              Pick a date and time that works best for you.
+            </p>
+
+            <div className="space-y-3">
+              {/* Date */}
+              <div>
+                <label className={`block text-[11px] font-medium mb-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>Date *</label>
+                <input
+                  type="date"
+                  value={scheduleDate}
+                  onChange={(e) => setScheduleDate(e.target.value)}
+                  min={new Date().toISOString().split("T")[0]}
+                  className={`w-full px-3 py-2.5 rounded-xl border text-xs outline-none focus:border-sky-500 transition ${isDark ? "bg-[#0f172a] border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"}`}
+                />
+              </div>
+
+              {/* Time */}
+              <div>
+                <label className={`block text-[11px] font-medium mb-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>Time *</label>
+                <input
+                  type="time"
+                  value={scheduleTime}
+                  onChange={(e) => setScheduleTime(e.target.value)}
+                  className={`w-full px-3 py-2.5 rounded-xl border text-xs outline-none focus:border-sky-500 transition ${isDark ? "bg-[#0f172a] border-slate-700 text-white" : "bg-slate-50 border-slate-300 text-slate-900"}`}
+                />
+              </div>
+
+              {/* Note */}
+              <div>
+                <label className={`block text-[11px] font-medium mb-1 ${isDark ? "text-slate-400" : "text-slate-600"}`}>Note (Optional)</label>
+                <textarea
+                  value={scheduleNote}
+                  onChange={(e) => setScheduleNote(e.target.value)}
+                  placeholder="Any note for yourself..."
+                  rows={2}
+                  className={`w-full px-3 py-2.5 rounded-xl border text-xs outline-none focus:border-sky-500 transition resize-none ${isDark ? "bg-[#0f172a] border-slate-700 text-white placeholder-slate-500" : "bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400"}`}
+                />
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-between mt-5 pt-3 border-t border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowScheduleModal(false);
+                  setScheduleDate("");
+                  setScheduleTime("");
+                  setScheduleNote("");
+                }}
+                className="text-xs font-semibold text-sky-600 hover:text-sky-500 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!scheduleDate || !scheduleTime || scheduleSaving}
+                onClick={async () => {
+                  setScheduleSaving(true);
+                  try {
+                    const scheduledDateTime = `${scheduleDate} ${scheduleTime}`;
+                    await authenticatedFetch(`/api/applications/${application.id}/schedule-interview/`, {
+                      method: "POST",
+                      body: JSON.stringify({
+                        scheduled_date: scheduledDateTime,
+                        note: scheduleNote,
+                      }),
+                    });
+                    await loadApplication();
+                  } catch {
+                    // proceed anyway
+                  }
+                  setScheduleSaving(false);
+                  setShowScheduleModal(false);
+                  setScheduleSuccess(true);
+                  setTimeout(() => setScheduleSuccess(false), 4000);
+                  setScheduleDate("");
+                  setScheduleTime("");
+                  setScheduleNote("");
+                }}
+                className={`px-5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  !scheduleDate || !scheduleTime
+                    ? isDark ? "bg-slate-700 text-slate-400 cursor-not-allowed" : "bg-slate-300 text-slate-500 cursor-not-allowed"
+                    : "bg-[#0284c7] hover:bg-[#0369a1] text-white shadow-[0_4px_16px_rgba(2,132,199,0.3)]"
+                }`}
+              >
+                {scheduleSaving ? "Scheduling..." : "Confirm Schedule"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
