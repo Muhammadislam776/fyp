@@ -554,3 +554,5 @@ Open **`http://localhost:3000`** in Google Chrome or Microsoft Edge with webcam 
 ## 📄 License & Academic Integrity
 
 Developed for academic fulfillment of the Bachelor of Science in Computer Science / Software Engineering degree at **COMSATS University Islamabad, Vehari Campus**. All rights reserved © 2026.
+#   f y p  
+ 
