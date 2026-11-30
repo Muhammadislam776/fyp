@@ -98,16 +98,33 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ------------------------------------------------------------------
 # Database
 # ------------------------------------------------------------------
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME", "ai_interview_db"),
-        "USER": os.getenv("DB_USER", "interview_user"),
-        "PASSWORD": os.getenv("DB_PASSWORD", ""),      # .env mein DB_PASSWORD=...
-        "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-        "PORT": os.getenv("DB_PORT", "5432"),
+import urllib.parse
+
+database_url = os.getenv("DATABASE_URL")
+if database_url:
+    # Parse standard connection strings (e.g. postgres://user:pass@host:port/dbname)
+    url = urllib.parse.urlparse(database_url)
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": url.path.lstrip("/"),
+            "USER": url.username or "",
+            "PASSWORD": url.password or "",
+            "HOST": url.hostname or "127.0.0.1",
+            "PORT": str(url.port) if url.port else "5432",
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("DB_NAME", "ai_interview_db"),
+            "USER": os.getenv("DB_USER", "interview_user"),
+            "PASSWORD": os.getenv("DB_PASSWORD", ""),      # .env mein DB_PASSWORD=...
+            "HOST": os.getenv("DB_HOST", "127.0.0.1"),
+            "PORT": os.getenv("DB_PORT", "5432"),
+        }
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 
