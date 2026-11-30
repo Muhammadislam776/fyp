@@ -142,71 +142,105 @@ def analyze_resume_and_match(candidate_data: dict, job_data: dict, resume_text: 
     required_quals = job_data.get('required_qualifications', [])
     required_quals_str = ', '.join(required_quals) if required_quals else 'Not specified'
 
-    prompt = f"""You are a strict, objective ATS (Applicant Tracking System) Resume Analyzer.
-Your job is to extract REAL information from the candidate's resume and calculate ACCURATE match scores.
+    # Advanced Prompt Engineering:
+    # 1. Persona & Role Definition (Expert ATS Technical Evaluator)
+    # 2. Context Delimiters (Grounding inputs)
+    # 3. Chain-of-Thought (Step-by-step reasoning before final score)
+    # 4. Domain Alignment Matrix (Discipline mapping: CS vs Engineering vs IT)
+    # 5. Few-Shot Exemplars for Calibration
+    # 6. Anti-Hallucination & Strict Arithmetic Guardrails
+    prompt = f"""You are an Elite Technical Recruiter and ATS Evaluation Engine specializing in semantic candidate-job matching.
+Your objective is to extract VERIFIABLE information from the candidate's resume and calculate mathematically rigorous, objective match scores against the target job description.
 
-CRITICAL RULES:
-1. ONLY extract information that is ACTUALLY present in the resume text. If something is not mentioned, return empty string "".
-2. NEVER invent, fabricate, or assume any data not explicitly written in the resume.
-3. For phone number: Extract the EXACT phone number from the resume. If no phone number is found, return "".
-4. For name: Extract the candidate's FULL NAME as written in the resume.
-5. For education: Extract the EXACT degree name and field of study. "Computer Science" is NOT the same as "Engineering" or "Information Technology" - be precise.
-6. Scores must be mathematically justified:
-   - skills_match = (number of required skills found in resume / total required skills) * 100
-   - If the candidate has 2 out of 10 required skills, skills_match = 20, NOT 80.
-   - education_match: If the job requires "Engineering" but candidate has "Computer Science", this is NOT a 100% match.
-   - If the job requires "Cyber Security" but candidate has "Software Engineering", education_match should be 30-50%, not 80-100%.
-
-=== TARGET JOB REQUIREMENTS ===
+=========================
+[CONTEXT 1: TARGET JOB SPECIFICATION]
+=========================
 Job Title: {job_data.get('title', '')}
-Company: {job_data.get('company', '')}
+Hiring Company: {job_data.get('company', '')}
 Department: {job_data.get('department', '')}
 Required Experience Level: {job_data.get('experience', '')}
 Required Technical Skills: {required_skills_str}
 Required Qualifications: {required_quals_str}
-Responsibilities: {', '.join(job_data.get('responsibilities', []))}
-Job Description: {job_data.get('description', '')}
+Job Responsibilities: {', '.join(job_data.get('responsibilities', []))}
+Full Job Description: {job_data.get('description', '')}
 
-=== CANDIDATE'S ACTUAL RESUME TEXT (EXTRACT ALL DATA FROM THIS) ===
+=========================
+[CONTEXT 2: CANDIDATE RAW RESUME TEXT]
+=========================
 \"\"\"
-{resume_text if resume_text else "NO RESUME TEXT AVAILABLE - Score all categories as 0 since no resume was provided."}
+{resume_text if resume_text else "NO RESUME TEXT AVAILABLE - If empty, all scores MUST be 0."}
 \"\"\"
 
-=== TASK ===
-1. Extract from resume (use EXACT text from resume, never invent):
-   - full_name: Candidate's full name as written in resume
-   - extracted_email: Email address from resume
-   - extracted_phone: Phone number from resume (exact digits, no modification)
-   - extracted_location: City/location from resume
-   - education: Exact degree name and field (e.g. "BS Computer Science", "BE Software Engineering")
-   - education_institute: University/college name with graduation year if mentioned
-   - experience_title: Most recent job title or "Fresh Graduate" if no work experience
-   - experience_desc: 2-3 sentence summary of ACTUAL projects and work from resume (not invented)
-   - career_level: "Entry Level" / "Mid Level" / "Senior Level" based on actual years of experience in resume
-   - extracted_skills: List of technical skills ACTUALLY mentioned in the resume
+=========================
+[PROMPT ENGINEERING INSTRUCTIONS & REASONING PIPELINE]
+=========================
 
-2. Calculate STRICT match scores (0-100):
-   - skills_match: Count required skills ({required_skills_str}) actually found in resume. Formula: (found_count / total_required) * 100. Be strict - partial matches don't count.
-   - experience_match: How well does the candidate's actual work experience align with job responsibilities? Fresh graduates with no relevant work = 10-25%. Relevant internship = 30-50%. Direct experience = 60-100%.
-   - education_match: How precisely does the candidate's degree field match the job's required field?
-     * Exact field match (e.g. "Computer Science" job needs "Computer Science" degree) = 90-100%
-     * Related field (e.g. "Software Engineering" for "Computer Science" job) = 60-75%
-     * Tangentially related (e.g. "Electrical Engineering" for "Computer Science" job) = 30-50%
-     * Unrelated field = 0-20%
-   - overall_score: Weighted average = round(0.40 * skills_match + 0.35 * experience_match + 0.25 * education_match)
-   - skills_matched: List of required job skills found in resume
-   - skills_missing: List of required job skills NOT found in resume
-   - education_analysis: 1 factual sentence about degree relevance
-   - skill_analysis_text: 1-2 factual sentences about technical alignment
+Follow this step-by-step Chain of Thought before concluding any score:
 
-3. Classification (based on overall_score ONLY):
-   - overall_score <= 60: recommendation = "Not Recommended", eligibility = "Not Eligible"
-   - overall_score 61-70: recommendation = "Conditional", eligibility = "Conditional (Recruiter Discretion)"
-   - overall_score 71-80: recommendation = "Recommended", eligibility = "Eligible"
-   - overall_score 81-100: recommendation = "Highly Recommended", eligibility = "Directly Eligible (Priority)"
+STEP 1: FACTUAL ENTITY EXTRACTION (ZERO-HALLUCINATION)
+- Extract candidate's full name, email, phone number, location, exact degree title, university name, and graduation year directly from the resume text.
+- If an entity is NOT explicitly present in the resume text, leave it as an empty string (""). NEVER fabricate, guess, or invent details.
 
-Return ONLY valid JSON (no markdown, no explanation):
+STEP 2: EDUCATION & DISCIPLINE ALIGNMENT EVALUATION (0-100)
+Compare the candidate's degree discipline against the job's domain using this strict alignment matrix:
+- Exact Discipline Match (e.g. BS Computer Science / Software Engineering for Software/Web/CS roles): 90-100%
+- Closely Related Discipline (e.g. BS Data Science / Information Technology for Software/CS roles): 70-85%
+- Partially Adjacent Engineering (e.g. Electrical Engineering for low-level firmware or Software roles): 40-55%
+- Complete Discipline Mismatch (e.g. Computer Science degree for Civil / Mechanical / Electrical Hardware roles; or Non-technical degree for technical engineering): 15-30%
+- No degree or completely unrelated field (e.g. Arts / Humanities for Technical Lead): 0-15%
+
+STEP 3: TECHNICAL SKILLS AUDIT (0-100)
+- Compare the required skills ({required_skills_str}) against skills explicitly mentioned in the candidate's resume.
+- Account for standard industry aliases (e.g. JS = JavaScript, Postgres = PostgreSQL, React.js = React, Python3 = Python).
+- Calculate skills_match mathematically:
+  skills_match = round((Count of matched required skills / Total count of required skills) * 100)
+  Example: If 5 skills required and candidate has 1 -> skills_match is 20, NOT 80.
+- Explicitly list skills_matched and skills_missing.
+
+STEP 4: EXPERIENCE & SENIORITY LEVEL EVALUATION (0-100)
+- Evaluate years of experience, past job titles, and hands-on projects vs the job's requirement ({job_data.get('experience', 'Entry Level')}).
+- Fresh graduate / Academic projects only for Mid-Senior role: 15-35%
+- Relevant internship / Entry level for Entry Level role: 65-80%
+- Direct industry experience matching job responsibilities: 80-100%
+
+STEP 5: COMPOSITE SCORE SYNTHESIS
+Calculate the overall weighted score using this exact formula:
+overall_score = round((0.40 * skills_match) + (0.35 * experience_match) + (0.25 * education_match))
+
+STEP 6: CLASSIFICATION TIERS (MANDATORY THRESHOLDS)
+- overall_score <= 60: recommendation = "Not Recommended", eligibility = "Not Eligible"
+- overall_score 61-70: recommendation = "Conditional", eligibility = "Conditional (Recruiter Discretion)"
+- overall_score 71-80: recommendation = "Recommended", eligibility = "Eligible"
+- overall_score 81-100: recommendation = "Highly Recommended", eligibility = "Directly Eligible (Priority)"
+
+=========================
+[FEW-SHOT CALIBRATION EXEMPLARS]
+=========================
+Example A (Discipline Mismatch):
+Target Job: "Hardware Design Engineer" (requires PCB, Altium, Circuit Design)
+Candidate Resume: "BS Computer Science with Python, React, Web Development"
+Reasoning: Candidate has 0 hardware skills. Degree is software, not electrical hardware.
+Scores: skills_match = 0, experience_match = 10, education_match = 20 -> overall_score = 9.
+Result: "Not Recommended", "Not Eligible".
+
+Example B (Strong Alignment):
+Target Job: "Full Stack Web Developer" (requires Python, Django, React, SQL)
+Candidate Resume: "BSCS graduate with Django, React, PostgreSQL projects"
+Reasoning: 4 of 4 skills matched. Degree directly aligns. Strong portfolio.
+Scores: skills_match = 95, experience_match = 75, education_match = 95 -> overall_score = 88.
+Result: "Highly Recommended", "Directly Eligible (Priority)".
+
+=========================
+[OUTPUT FORMAT SPECIFICATION]
+=========================
+Return strictly valid JSON only with no markdown formatting or commentary:
 {{
+  "chain_of_thought": {{
+    "education_alignment_analysis": "Concise reasoning of degree vs job discipline",
+    "skills_alignment_analysis": "Exact count and analysis of matched vs missing skills",
+    "experience_alignment_analysis": "Assessment of candidate's past work/projects vs requirements",
+    "score_calculation_breakdown": "Formula breakdown proving overall_score calculation"
+  }},
   "full_name": "string",
   "extracted_email": "string",
   "extracted_phone": "string",
