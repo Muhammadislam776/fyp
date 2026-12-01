@@ -224,7 +224,8 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # allauth: social login
 # ------------------------------------------------------------------
 SOCIALACCOUNT_AUTO_SIGNUP = True
-SOCIALACCOUNT_EMAIL_AUTHENTICATION = False   # same email par silent account merge nahi hoga
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True    # VerifiedSocialAccountAdapter enforces verified emails
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 SOCIALACCOUNT_ADAPTER = "accounts.adapters.VerifiedSocialAccountAdapter"
 
 SOCIALACCOUNT_PROVIDERS = {

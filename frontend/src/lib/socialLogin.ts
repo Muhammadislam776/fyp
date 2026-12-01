@@ -44,13 +44,18 @@ export async function loginWithProvider(provider: SocialProvider): Promise<void>
       ? window.location.origin
       : process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000";
 
+  const frontendCallback = `${frontendOrigin}/auth/callback`;
+  const backendCompleteUrl = `${API_URL}/api/auth/social/complete/?next=${encodeURIComponent(
+    frontendCallback
+  )}`;
+
   const form = document.createElement("form");
   form.method = "POST";
   form.action = `${API_URL}/_allauth/browser/v1/auth/provider/redirect`;
 
   const fields = {
     provider,
-    callback_url: `${frontendOrigin}/auth/callback`,
+    callback_url: backendCompleteUrl,
     process: "login",
     csrfmiddlewaretoken: csrfToken,
   };

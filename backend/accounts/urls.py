@@ -7,6 +7,8 @@ from .views import (
     CurrentUserView,
     CsrfTokenView,
     SetRoleView,
+    SocialCodeExchangeView,
+    SocialCompleteRedirectView,
     SocialTokenView,
     CandidateProfileView,
     RecruiterProfileView,
@@ -20,6 +22,8 @@ urlpatterns = [
     path("me/", CurrentUserView.as_view(), name="current_user"),
     path("role/", SetRoleView.as_view(), name="set_role"),
     path("csrf/", CsrfTokenView.as_view(), name="csrf_token"),
+    path("social/complete/", SocialCompleteRedirectView.as_view(), name="social_complete"),
+    path("social/exchange/", SocialCodeExchangeView.as_view(), name="social_exchange"),
     path("social/token/", SocialTokenView.as_view(), name="social_token"),
     path(
         "profile/candidate/",

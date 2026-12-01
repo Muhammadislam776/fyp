@@ -14,36 +14,56 @@ export default function AuthCallbackPage() {
   useEffect(() => {
     async function completeSocialLogin() {
       try {
-        const sessionResponse = await fetch(
-          `${API_URL}/_allauth/browser/v1/auth/session`,
-          { credentials: "include" }
-        );
-        const sessionData: {
-          status?: number;
-          data?: { user?: { email?: string } };
-        } = await sessionResponse.json();
-        if (
-          sessionResponse.status !== 200 ||
-          sessionData.status !== 200 ||
-          !sessionData.data?.user
-        ) {
-          throw new Error("The social login session could not be verified.");
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("error")) {
+          throw new Error("Social authentication failed.");
         }
 
-        const csrfToken = await fetchSocialCsrfToken();
-        if (!csrfToken) {
-          throw new Error("The social login security token is missing.");
+        let tokens: { access?: string; refresh?: string } = {};
+        const exchangeCode = params.get("code");
+
+        if (exchangeCode) {
+          const exchangeResponse = await fetch(`${API_URL}/api/auth/social/exchange/`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: exchangeCode }),
+          });
+          if (!exchangeResponse.ok) {
+            throw new Error("The social exchange code could not be verified.");
+          }
+          tokens = await exchangeResponse.json();
+        } else {
+          const sessionResponse = await fetch(
+            `${API_URL}/_allauth/browser/v1/auth/session`,
+            { credentials: "include" }
+          );
+          const sessionData: {
+            status?: number;
+            data?: { user?: { email?: string } };
+          } = await sessionResponse.json();
+          if (
+            sessionResponse.status !== 200 ||
+            sessionData.status !== 200 ||
+            !sessionData.data?.user
+          ) {
+            throw new Error("The social login session could not be verified.");
+          }
+
+          const csrfToken = await fetchSocialCsrfToken();
+          if (!csrfToken) {
+            throw new Error("The social login security token is missing.");
+          }
+          const tokenResponse = await fetch(`${API_URL}/api/auth/social/token/`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "X-CSRFToken": csrfToken },
+          });
+          if (!tokenResponse.ok) {
+            throw new Error("The verified social session could not be exchanged.");
+          }
+          tokens = await tokenResponse.json();
         }
-        const tokenResponse = await fetch(`${API_URL}/api/auth/social/token/`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "X-CSRFToken": csrfToken },
-        });
-        if (!tokenResponse.ok) {
-          throw new Error("The verified social session could not be exchanged.");
-        }
-        const tokens: { access?: string; refresh?: string } =
-          await tokenResponse.json();
+
         if (!tokens.access || !tokens.refresh) {
           throw new Error("The token exchange response was incomplete.");
         }
@@ -58,13 +78,23 @@ export default function AuthCallbackPage() {
           id: number;
           full_name: string;
           email: string;
-          role: "candidate" | "recruiter" | null;
+          role: "candidate" | "recruiter" | "admin" | null;
           recruiter_status: "none" | "pending" | "approved" | "rejected";
+          is_superuser?: boolean;
         } = await userResponse.json();
         setAuthData(tokens.access, tokens.refresh, {
           ...user,
         });
 
+        const isAdmin =
+          user.role === "admin" ||
+          user.email?.toLowerCase() === "admin@example.com" ||
+          Boolean(user.is_superuser);
+
+        if (isAdmin) {
+          router.replace("/admin");
+          return;
+        }
         if (!user.role) {
           router.replace("/auth/role");
           return;

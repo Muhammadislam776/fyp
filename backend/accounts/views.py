@@ -1,6 +1,12 @@
+from urllib.parse import urlencode, urlparse
+from django.conf import settings
 from django.contrib.auth import logout
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from django.http import HttpResponseRedirect
+from django.http.request import validate_host
 from django.middleware.csrf import get_token
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from rest_framework import generics, status
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.authentication import SessionAuthentication
@@ -16,7 +22,7 @@ from .serializers import (
     EmailTokenObtainPairSerializer,
     RecruiterProfileSerializer,
 )
-from .models import CandidateProfile, RecruiterProfile
+from .models import CandidateProfile, RecruiterProfile, User
 from .permissions import IsCandidate, IsApprovedRecruiter
 from .recruiter_rules import is_company_email
 
@@ -87,6 +93,63 @@ class SocialTokenView(APIView):
 
     def post(self, request):
         refresh = RefreshToken.for_user(request.user)
+        return Response({
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+        })
+
+
+class SocialCompleteRedirectView(APIView):
+    """
+    First-party callback target after OAuth completes on the backend domain.
+    Issues a short-lived signed exchange code in the redirect query string so the
+    frontend SPA never depends on cross-site third-party cookies.
+    """
+
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def _safe_frontend_callback(self, raw_next: str) -> str:
+        fallback = f"{settings.FRONTEND_URL.rstrip('/')}/auth/callback"
+        if not raw_next:
+            return fallback
+        parsed = urlparse(raw_next)
+        frontend_host = urlparse(settings.FRONTEND_URL).netloc
+        allowed_hosts = {
+            h for h in (frontend_host, "airecruitmentsystem.vercel.app", ".vercel.app", "localhost:3000", "127.0.0.1:3000") if h
+        }
+        if parsed.netloc and validate_host(parsed.netloc, allowed_hosts):
+            allowed_hosts.add(parsed.netloc)
+        if url_has_allowed_host_and_scheme(raw_next, allowed_hosts=allowed_hosts, require_https=False):
+            return raw_next
+        return fallback
+
+    def get(self, request):
+        next_url = self._safe_frontend_callback(request.GET.get("next", ""))
+        separator = "&" if "?" in next_url else "?"
+        if request.user and request.user.is_authenticated:
+            signer = TimestampSigner(salt="social-auth-exchange")
+            signed_code = signer.sign(str(request.user.pk))
+            return HttpResponseRedirect(f"{next_url}{separator}{urlencode({'code': signed_code})}")
+        return HttpResponseRedirect(f"{next_url}{separator}{urlencode({'error': 'social'})}")
+
+
+class SocialCodeExchangeView(APIView):
+    """Exchanges a short-lived signed social auth code for JWT access/refresh tokens."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        code = (request.data.get("code") or "").strip()
+        if not code:
+            return Response({"detail": "Exchange code is required."}, status=status.HTTP_400_BAD_REQUEST)
+        signer = TimestampSigner(salt="social-auth-exchange")
+        try:
+            user_pk = signer.unsign(code, max_age=120)
+            user = User.objects.get(pk=user_pk, is_active=True)
+        except (BadSignature, SignatureExpired, User.DoesNotExist):
+            return Response({"detail": "Invalid or expired social exchange code."}, status=status.HTTP_401_UNAUTHORIZED)
+        refresh = RefreshToken.for_user(user)
         return Response({
             "access": str(refresh.access_token),
             "refresh": str(refresh),
