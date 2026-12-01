@@ -19,7 +19,7 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "development-only-key")
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver", "*"]
 
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").strip().rstrip("/")
 
 R2_ACCOUNT_ID = os.getenv("CLOUDFLARE_R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.getenv("CLOUDFLARE_R2_ACCESS_KEY_ID", "")
@@ -66,6 +66,7 @@ SITE_ID = 1
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -104,14 +105,19 @@ database_url = os.getenv("DATABASE_URL")
 if database_url:
     # Parse standard connection strings (e.g. postgres://user:pass@host:port/dbname)
     url = urllib.parse.urlparse(database_url)
+    query = urllib.parse.parse_qs(url.query)
+    db_options = {}
+    if query.get("sslmode"):
+        db_options["sslmode"] = query["sslmode"][0]
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": url.path.lstrip("/"),
-            "USER": url.username or "",
-            "PASSWORD": url.password or "",
+            "NAME": urllib.parse.unquote(url.path.lstrip("/")),
+            "USER": urllib.parse.unquote(url.username or ""),
+            "PASSWORD": urllib.parse.unquote(url.password or ""),
             "HOST": url.hostname or "127.0.0.1",
             "PORT": str(url.port) if url.port else "5432",
+            **({"OPTIONS": db_options} if db_options else {}),
         }
     }
 else:
@@ -147,6 +153,7 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ------------------------------------------------------------------
@@ -170,11 +177,22 @@ SIMPLE_JWT = {
 }
 
 # ------------------------------------------------------------------
-# CORS / CSRF (Next.js :3000 <-> Django :8000)
+# CORS / CSRF (Next.js <-> Django)
 # ------------------------------------------------------------------
-CORS_ALLOWED_ORIGINS = [FRONTEND_URL]
+_extra_origins = [
+    o.strip().rstrip("/")
+    for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+]
+_allowed_origins = list(dict.fromkeys([FRONTEND_URL, "http://localhost:3000", *_extra_origins]))
+CORS_ALLOWED_ORIGINS = [o for o in _allowed_origins if o.startswith(("http://", "https://"))]
+CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "True").lower() == "true"
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = [FRONTEND_URL]
+CSRF_TRUSTED_ORIGINS = [
+    *CORS_ALLOWED_ORIGINS,
+    "https://*.onrender.com",
+    "https://*.vercel.app",
+]
 
 # ------------------------------------------------------------------
 # allauth: authentication backends
