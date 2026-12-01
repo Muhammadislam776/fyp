@@ -3,18 +3,10 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { setAuthData } from "@/lib/auth";
+import { fetchSocialCsrfToken } from "@/lib/socialLogin";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-function getCookie(name: string): string | undefined {
-  return document.cookie
-    .split("; ")
-    .find((row) => row.startsWith(`${name}=`))
-    ?.split("=")
-    .slice(1)
-    .join("=");
-}
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -38,14 +30,14 @@ export default function AuthCallbackPage() {
           throw new Error("The social login session could not be verified.");
         }
 
-        const csrfToken = getCookie("csrftoken");
+        const csrfToken = await fetchSocialCsrfToken();
         if (!csrfToken) {
           throw new Error("The social login security token is missing.");
         }
         const tokenResponse = await fetch(`${API_URL}/api/auth/social/token/`, {
           method: "POST",
           credentials: "include",
-          headers: { "X-CSRFToken": decodeURIComponent(csrfToken) },
+          headers: { "X-CSRFToken": csrfToken },
         });
         if (!tokenResponse.ok) {
           throw new Error("The verified social session could not be exchanged.");

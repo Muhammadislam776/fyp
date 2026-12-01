@@ -1,7 +1,5 @@
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-const FRONTEND_URL =
-  process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000";
 
 type SocialProvider = "google" | "linkedin_oauth2";
 
@@ -14,6 +12,20 @@ function getCookie(name: string): string | undefined {
     .join("=");
 }
 
+export async function fetchSocialCsrfToken(): Promise<string> {
+  const csrfRes = await fetch(`${API_URL}/api/auth/csrf/`, {
+    credentials: "include",
+  });
+  if (csrfRes.ok) {
+    const data: { csrfToken?: string } = await csrfRes.json();
+    if (data.csrfToken) {
+      return data.csrfToken;
+    }
+  }
+  const cookieToken = getCookie("csrftoken");
+  return cookieToken ? decodeURIComponent(cookieToken) : "";
+}
+
 export async function loginWithProvider(provider: SocialProvider): Promise<void> {
   const configResponse = await fetch(`${API_URL}/_allauth/browser/v1/config`, {
     credentials: "include",
@@ -22,10 +34,15 @@ export async function loginWithProvider(provider: SocialProvider): Promise<void>
     throw new Error("Unable to initialize social sign-in.");
   }
 
-  const csrfToken = getCookie("csrftoken");
+  const csrfToken = await fetchSocialCsrfToken();
   if (!csrfToken) {
     throw new Error("Unable to initialize social sign-in security.");
   }
+
+  const frontendOrigin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000";
 
   const form = document.createElement("form");
   form.method = "POST";
@@ -33,9 +50,9 @@ export async function loginWithProvider(provider: SocialProvider): Promise<void>
 
   const fields = {
     provider,
-    callback_url: `${FRONTEND_URL}/auth/callback`,
+    callback_url: `${frontendOrigin}/auth/callback`,
     process: "login",
-    csrfmiddlewaretoken: decodeURIComponent(csrfToken),
+    csrfmiddlewaretoken: csrfToken,
   };
 
   for (const [name, value] of Object.entries(fields)) {

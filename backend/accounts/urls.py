@@ -5,6 +5,7 @@ from .views import (
     LoginView,
     LogoutView,
     CurrentUserView,
+    CsrfTokenView,
     SetRoleView,
     SocialTokenView,
     CandidateProfileView,
@@ -18,6 +19,7 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current_user"),
     path("role/", SetRoleView.as_view(), name="set_role"),
+    path("csrf/", CsrfTokenView.as_view(), name="csrf_token"),
     path("social/token/", SocialTokenView.as_view(), name="social_token"),
     path(
         "profile/candidate/",

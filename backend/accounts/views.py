@@ -1,4 +1,5 @@
 from django.contrib.auth import logout
+from django.middleware.csrf import get_token
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.parsers import MultiPartParser, FormParser
@@ -69,6 +70,15 @@ class CurrentUserView(APIView):
             "recruiter_status": user.recruiter_status,
             "is_superuser": bool(user.is_superuser or role == "admin"),
         })
+
+
+class CsrfTokenView(APIView):
+    """Return a CSRF token in JSON so cross-origin SPAs (Vercel) can submit CSRF-protected requests."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"csrfToken": get_token(request)})
 
 
 class SocialTokenView(APIView):
