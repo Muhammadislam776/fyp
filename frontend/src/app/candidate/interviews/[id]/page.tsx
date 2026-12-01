@@ -27,7 +27,17 @@ type Session = {
   eligibility?: string;
   aiFeedback?: string;
   questions: Question[];
-  savedAnswers: Array<{ questionId?: string; text?: string; transcript?: string; submittedAt?: string }>;
+  savedAnswers: Array<{
+    id?: string;
+    sender?: "ai" | "candidate";
+    questionId?: string;
+    text?: string;
+    transcript?: string;
+    timestamp?: string;
+    submittedAt?: string;
+    isQuestion?: boolean;
+    questionOrder?: number;
+  }>;
 };
 
 type ChatMessage = {
@@ -183,7 +193,16 @@ export default function InterviewRoomPage() {
         if (data.alreadyCompleted || data.status === "Interview Completed" || (typeof data.overallScore === "number" && data.overallScore > 0)) {
           setInterviewCompleted(true);
           if (Array.isArray(data.savedAnswers) && data.savedAnswers.length > 0) {
-            setChatMessages(data.savedAnswers);
+            setChatMessages(
+              data.savedAnswers.map((item, idx) => ({
+                id: item.id || item.questionId || `saved-${idx}`,
+                sender: item.sender === "ai" ? "ai" : "candidate",
+                text: item.text || item.transcript || "",
+                timestamp: item.timestamp || item.submittedAt || "",
+                isQuestion: item.isQuestion,
+                questionOrder: item.questionOrder,
+              }))
+            );
           }
         }
         return;
