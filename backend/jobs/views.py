@@ -32,14 +32,7 @@ from .serializers import (
 )
 
 logger = logging.getLogger(__name__)
-from .gemini_service import (
-    InterviewAssistantUnavailable,
-    analyze_resume_and_match,
-    build_interview_topics,
-    conduct_interview_turn,
-    evaluate_interview_answers,
-    generate_opening_question,
-)
+from .gemini_service import analyze_resume_and_match, evaluate_interview_answers
 from .resume_parser import extract_resume_text
 from accounts.permissions import (
     IsApprovedRecruiter,
@@ -449,48 +442,6 @@ def _is_interview_completed(application: CandidateApplication) -> bool:
     )
 
 
-def _build_interview_contexts(application: CandidateApplication) -> tuple[dict, dict]:
-    """Build shared job and candidate context dicts for interview generation, turns, and evaluation."""
-    job = application.job
-    job_data = {
-        "title": job.title,
-        "company": job.company,
-        "department": job.department,
-        "location": job.location,
-        "work_mode": job.work_mode,
-        "employment_type": job.employment_type,
-        "experience": job.experience,
-        "interview_duration": job.interview_duration,
-        "description": job.description,
-        "technical_skills": job.technical_skills or [],
-        "responsibilities": job.responsibilities or [],
-        "required_qualifications": job.required_qualifications or [],
-        "benefits": job.benefits or [],
-    }
-    candidate_data = {
-        "name": (application.candidate.get_full_name() if application.candidate else "") or application.name,
-        "education": application.education,
-        "education_institute": application.education_institute,
-        "experience": application.experience,
-        "experience_title": application.experience_title,
-        "experience_desc": application.experience_desc,
-        "career_level": application.career_level,
-        "skills_matched": application.skills_matched or [],
-        "skills_missing": application.skills_missing or [],
-        "education_match_score": application.education_match_score,
-        "match_score": application.match_score,
-    }
-    return job_data, candidate_data
-
-
-def _get_interview_pacing(application: CandidateApplication) -> tuple[int, int, int]:
-    """Return (total_minutes, total_seconds, target_question_count) for the job duration."""
-    duration_raw = (application.job.interview_duration or "5 minutes").lower()
-    is_ten_min = "10" in duration_raw
-    total_minutes = 10 if is_ten_min else 5
-    return total_minutes, total_minutes * 60, (10 if is_ten_min else 5)
-
-
 class CandidateInterviewSessionView(APIView):
     permission_classes = [IsCandidate]
 
@@ -534,104 +485,53 @@ class CandidateInterviewSessionView(APIView):
             application.status = "Interview Scheduled"
             application.save()
 
-        total_minutes, total_seconds, required_q_count = _get_interview_pacing(application)
-        job_data, candidate_data = _build_interview_contexts(application)
-        topics = build_interview_topics(required_q_count, job_data)
-        try:
-            opening_prompt = generate_opening_question(job_data, candidate_data)
-        except InterviewAssistantUnavailable as exc:
-            return Response(
-                {"detail": str(exc), "code": "interview_assistant_unavailable"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
+        # Dynamic questions based on duration: 5 questions for 5 min, 10 for 10 min
+        duration_raw = (application.job.interview_duration or "5 minutes").lower()
+        is_ten_min = "10" in duration_raw
+        total_minutes = 10 if is_ten_min else 5
+        total_seconds = total_minutes * 60
+        required_q_count = 10 if is_ten_min else 5
+
+        job_title = application.job.title
+        skills = application.job.technical_skills or []
+        skills_str = ", ".join(skills[:3]) if skills else "your core technical toolset"
+
+        question_pool = [
+            f"Welcome to your interview with {application.job.company}! Please introduce yourself and highlight why you are interested in the {job_title} role.",
+            f"Could you walk us through a key project where you utilized {skills_str} and the impact it achieved?",
+            f"How do you approach debugging complex technical problems or architecting reliable solutions under tight deadlines?",
+            f"Describe a situation where you had to adapt quickly to a major requirement change or learn a new tool on short notice.",
+            f"What are your core engineering strengths, and what goals do you hope to accomplish in your first year in this {job_title} role?",
+            f"How do you ensure data security, system scalability, and test quality in your daily engineering workflow?",
+            f"Can you explain a time you collaborated with team members across different disciplines to solve a critical issue?",
+            f"What development principles or architectural patterns do you prioritize when building sustainable software?",
+            f"How do you stay up to date with evolving industry trends, technologies, and best practices?",
+            f"Finally, what makes you a standout candidate for {application.job.company}, and do you have any closing thoughts for us?"
+        ]
+
+        selected_texts = question_pool[:required_q_count]
+        questions = [
+            {
+                "id": f"{application.id}-q{idx+1}",
+                "order": idx + 1,
+                "text": text,
+            }
+            for idx, text in enumerate(selected_texts)
+        ]
 
         return Response({
             "applicationId": application.id,
             "jobTitle": application.job.title,
             "company": application.job.company,
-            "workMode": application.job.work_mode,
-            "location": application.job.location,
             "candidateName": application.candidate.get_full_name() or application.name,
             "status": application.status,
             "interviewDuration": f"{total_minutes} minutes",
             "durationMinutes": total_minutes,
             "totalSeconds": total_seconds,
             "questionDurationSeconds": 60,
-            "targetQuestionCount": required_q_count,
-            "conversational": True,
-            "openingMessage": opening_prompt,
-            "topics": [t["label"] for t in topics],
             "alreadyCompleted": False,
-            "questions": [
-                {
-                    "id": f"{application.id}-q1",
-                    "order": 1,
-                    "text": opening_prompt,
-                    "topic": topics[0]["label"],
-                }
-            ],
+            "questions": questions,
             "savedAnswers": application.transcript or [],
-        })
-
-
-class CandidateInterviewTurnView(APIView):
-    """Real-time human-like conversational turn endpoint for Sophia Vance."""
-    permission_classes = [IsCandidate]
-
-    def post(self, request, pk):
-        try:
-            application = CandidateApplication.objects.select_related("job").get(
-                id=pk, candidate=request.user
-            )
-        except CandidateApplication.DoesNotExist:
-            return Response({"detail": "Interview not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        if _is_interview_completed(application):
-            return Response(
-                {"detail": "This interview has already been completed and cannot be retaken.", "alreadyCompleted": True},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        candidate_message = str(request.data.get("message", "")).strip()
-        conversation = request.data.get("conversation", [])
-        _, _, default_total = _get_interview_pacing(application)
-
-        try:
-            current_topic_index = max(0, int(request.data.get("topic_index", 0)))
-        except (TypeError, ValueError):
-            current_topic_index = 0
-        try:
-            total_topics = max(1, int(request.data.get("total_topics", default_total)))
-        except (TypeError, ValueError):
-            total_topics = default_total
-
-        if application.status == "Interview Scheduled":
-            application.status = "Interview In Progress"
-            application.save(update_fields=["status"])
-
-        job_data, candidate_data = _build_interview_contexts(application)
-        try:
-            turn_result = conduct_interview_turn(
-                job_data=job_data,
-                candidate_data=candidate_data,
-                conversation=conversation if isinstance(conversation, list) else [],
-                current_topic_index=current_topic_index,
-                total_topics=total_topics,
-                candidate_message=candidate_message,
-            )
-        except InterviewAssistantUnavailable as exc:
-            return Response(
-                {"detail": str(exc), "code": "interview_assistant_unavailable"},
-                status=status.HTTP_503_SERVICE_UNAVAILABLE,
-            )
-
-        return Response({
-            "reply": turn_result["reply"],
-            "turnType": turn_result["turn_type"],
-            "advanceStage": turn_result["advance_stage"],
-            "nextTopicIndex": turn_result["next_topic_index"],
-            "shouldComplete": turn_result["should_complete"],
-            "topicLabel": turn_result["topic_label"],
         })
 
 
@@ -848,7 +748,19 @@ class SubmitInterviewView(APIView):
         screenshots = request.data.get("screenshots", [])
 
         # Call Gemini AI interview answer evaluation engine
-        job_data, candidate_data = _build_interview_contexts(app)
+        job_data = {
+            "title": app.job.title,
+            "company": app.job.company,
+            "department": app.job.department,
+            "description": app.job.description,
+            "technical_skills": app.job.technical_skills or [],
+            "required_qualifications": app.job.required_qualifications or [],
+        }
+        candidate_data = {
+            "name": app.name,
+            "education_match_score": app.education_match_score,
+            "match_score": app.match_score,
+        }
 
         # Perform intelligent AI evaluation of transcript answers
         eval_result = evaluate_interview_answers(job_data, candidate_data, transcript)

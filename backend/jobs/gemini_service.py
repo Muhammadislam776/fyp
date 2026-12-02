@@ -483,7 +483,6 @@ def evaluate_interview_answers(job_data: dict, candidate_data: dict, transcript:
     - If the candidate gave no answers (silence / empty / skipped), returns realistic failing score (10-15%).
     - If the candidate refused questions or stated 'I don't know' / 'mujhe nahi pata' / 'ask another question',
       strictly scores them 0 on those questions and fails the technical evaluation (10-15%).
-    - Clarifying questions and candidate meta-questions (e.g. 'what type of introduction?') are NOT penalized.
     - If the candidate provided competent technical answers, evaluates technical depth and accuracy objectively.
     """
     # 1. Parse and pair questions with candidate answers
@@ -496,16 +495,9 @@ def evaluate_interview_answers(job_data: dict, candidate_data: dict, transcript:
                 continue
             sender = item.get("sender") or item.get("role")
             text = (item.get("text") or item.get("content") or "").strip()
-            turn_type = (item.get("turnType") or item.get("turn_type") or "").strip().lower()
-            if not text:
-                continue
             if sender == "ai":
-                if turn_type not in ("closing",):
-                    current_q = text
+                current_q = text
             elif sender == "candidate":
-                # Skip pure clarifying / meta questions so they are never penalized as technical non-answers
-                if turn_type in ("clarification", "candidate_question"):
-                    continue
                 qa_pairs.append({
                     "question": current_q or "Interview Question",
                     "answer": text,
@@ -611,8 +603,8 @@ def evaluate_interview_answers(job_data: dict, candidate_data: dict, transcript:
         formatted_qa += f"\nQuestion {idx}: {qa['question']}\nCandidate Answer: {qa['answer']}\n"
 
     if client:
-        prompt = f"""You are Sophia, an AI interview evaluation assistant representing {target_company}.
-You are conducting a fair, evidence-based technical evaluation of the candidate's interview for the position: {target_title}.
+        prompt = f"""You are Sophia Vance, Senior Technical Recruiter and AI Interview Evaluator at {target_company}.
+You are conducting a strict, realistic technical evaluation of the candidate's interview for the position: {target_title}.
 
 REQUIRED TECHNICAL SKILLS FOR THIS ROLE:
 {target_skills}
@@ -625,11 +617,10 @@ CANDIDATE INTERVIEW TRANSCRIPT (ACTUAL RESPONSES):
 
 EVALUATION CRITERIA & STRICT RULES:
 1. Check each candidate response carefully against the technical questions and required skills ({target_skills}).
-2. Do NOT penalize the candidate for asking natural clarifying questions or asking about the role/team; evaluate the substance of their actual answers.
-3. If the candidate says "I don't know", "sorry I don't know", "ask me another question", "mujhe nahi pata", "not much experience", or gives evasive/negative answers to technical questions, that question MUST receive a score of 0.
-4. If the candidate refuses or fails to answer 2 or more technical questions, they CANNOT pass. Their technical skills match score and experience match score must be between 5% and 12%.
-5. For severe refusal/lack of domain competency, the overall_score MUST be strictly between 10% and 15% (FAIL / Not Recommended / Not Eligible). Do NOT award sympathy or baseline points for polite refusals or unrelated statements.
-6. In ai_feedback, provide authentic, detailed feedback quoting their exact admissions (e.g., noting that when asked about {target_skills}, they explicitly stated they did not know the answer and asked to skip, and admitted having little/no practical experience).
+2. If the candidate says "I don't know", "sorry I don't know", "ask me another question", "mujhe nahi pata", "not much experience", or gives evasive/negative answers to technical questions, that question MUST receive a score of 0.
+3. If the candidate refuses or fails to answer 2 or more technical questions, they CANNOT pass. Their technical skills match score and experience match score must be between 5% and 12%.
+4. For severe refusal/lack of domain competency, the overall_score MUST be strictly between 10% and 15% (FAIL / Not Recommended / Not Eligible). Do NOT award sympathy or baseline points for polite refusals or unrelated statements.
+5. In ai_feedback, provide authentic, detailed feedback quoting their exact admissions (e.g., noting that when asked about {target_skills}, they explicitly stated they did not know the answer and asked to skip, and admitted having little/no practical experience).
 
 Return strictly valid JSON only:
 {{
@@ -642,7 +633,7 @@ Return strictly valid JSON only:
   "ai_feedback": "Detailed authentic evaluation quoting their responses and explaining the rejection."
 }}
 """
-        models_to_try = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
+        models_to_try = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
         text = ""
         for model_name in models_to_try:
             try:
@@ -746,252 +737,5 @@ Return strictly valid JSON only:
         "eligibility": elg,
         "ai_feedback": feedback,
         "response_count": len(substantive_answers),
-        "evaluated_by": "Sophia (AI Interview Evaluation)",
+        "evaluated_by": "Sophia Vance (Evaluation Engine)",
     }
-
-
-# ==============================================================================
-# HUMAN-LIKE CONVERSATIONAL INTERVIEW ENGINE
-# ==============================================================================
-
-CONVERSATIONAL_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
-
-
-class InterviewAssistantUnavailable(Exception):
-    """Raised when a live AI interview turn cannot be generated."""
-
-
-def _strip_json_fences(raw: str) -> str:
-    text = (raw or "").strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    return text.strip()
-
-
-def build_interview_topics(total_topics: int, job_data: dict) -> list[dict]:
-    """Return dynamic interview focus areas (internal guide, NOT fixed questions)."""
-    skills = job_data.get("technical_skills") or []
-    skills_str = ", ".join(skills[:3]) if skills else "core technical skills"
-    title = job_data.get("title", "this role")
-
-    base_topics = [
-        {"label": "Introduction & Motivation", "goal": f"Get to know the candidate's background and why they are interested in {title}."},
-        {"label": "Hands-On Experience", "goal": f"Explore a real project or work experience involving {skills_str} and what they personally built."},
-        {"label": "Problem Solving & Depth", "goal": "Discuss a tricky bug, architectural trade-off, or technical challenge they worked through."},
-        {"label": "Teamwork & Adaptability", "goal": "Understand how they collaborate, take feedback, or adapt when plans or requirements shift."},
-        {"label": "Role Fit & Closing", "goal": "Cover their key strengths, growth goals, and give them space to ask questions about the role."},
-        {"label": "Code Quality & Testing", "goal": "Learn how they approach reliability, testing, and maintainability in practice."},
-        {"label": "System & Security Thinking", "goal": "Explore performance, data integrity, or security habits in production work."},
-        {"label": "Cross-Team Communication", "goal": "Discuss working with designers, product stakeholders, or teammates across disciplines."},
-        {"label": "Continuous Learning", "goal": "Hear how they pick up new tools and keep up with changing engineering practices."},
-        {"label": "Final Alignment", "goal": "Wrap up with why they're excited about the team and any final questions they have."},
-    ]
-    return base_topics[:max(1, total_topics)]
-
-
-def generate_opening_question(job_data: dict, candidate_data: dict) -> str:
-    """Generate a natural, human opening greeting and first prompt tailored to the candidate and job."""
-    job_title = job_data.get("title", "Software Engineer")
-    company = job_data.get("company", "our team")
-    full_name = (candidate_data.get("name") or "").strip()
-    first_name = full_name.split()[0] if full_name else "there"
-    skills = ", ".join((job_data.get("technical_skills") or [])[:4]) or "software development"
-    matched = ", ".join((candidate_data.get("skills_matched") or [])[:3])
-
-    client = get_gemini_client()
-    if not client:
-        raise InterviewAssistantUnavailable("The AI interviewer is unavailable. Please try again.")
-
-    prompt = f"""You are Sophia, a warm, conversational AI interviewer representing {company} in a live 1-on-1 video interview.
-Candidate first name: {first_name}
-Role: {job_title} at {company}
-Key role skills: {skills}
-Candidate resume highlights: {candidate_data.get('experience_title', '')} | Matched skills: {matched or 'N/A'} | Education: {candidate_data.get('education', '')}
-
-Write a natural, human spoken opening (2 to 3 short sentences max, under 55 words):
-- Greet {first_name} warmly and introduce yourself as Sophia, their AI interviewer.
-- Briefly reference the {job_title} role at {company}.
-- Ask an inviting, natural opening question inviting them to introduce themselves and share what interests them about the role.
-- Sound warm and conversational, not like a form or quiz. Do not claim to be a human recruiter. Output ONLY the spoken text, no quotes or markdown."""
-
-    for model_name in CONVERSATIONAL_MODELS:
-        try:
-            response = client.models.generate_content(model=model_name, contents=prompt)
-            text = (response.text or "").strip().strip('"')
-            if text and len(text.split()) >= 8:
-                return text
-        except Exception as e:
-            logger.warning(f"Opening question generation ({model_name}) failed: {e}")
-
-    raise InterviewAssistantUnavailable("The AI interviewer could not prepare the interview. Please try again.")
-
-
-def conduct_interview_turn(
-    job_data: dict,
-    candidate_data: dict,
-    conversation: list,
-    current_topic_index: int,
-    total_topics: int,
-    candidate_message: str,
-) -> dict:
-    """
-    Real-time human-like interviewer turn powered by Gemini.
-    Understands clarifications ('what type of introduction?'), reverse questions from the candidate,
-    follow-ups, and organically transitions across topics without fixed robotic templates.
-    """
-    msg = (candidate_message or "").strip()
-    if not msg or msg.lower() in {"(no answer provided / silence)", "no answer provided"}:
-        msg = "I don't have an answer for this one; let's move on."
-
-    client = get_gemini_client()
-    if not client:
-        raise InterviewAssistantUnavailable("The AI interviewer is unavailable. Please try again.")
-
-    topics = build_interview_topics(total_topics, job_data)
-    safe_idx = max(0, min(current_topic_index, len(topics) - 1))
-    current_topic = topics[safe_idx]
-    next_topic = topics[safe_idx + 1] if safe_idx + 1 < len(topics) else None
-
-    job_title = job_data.get("title", "Software Engineer")
-    company = job_data.get("company", "our team")
-    skills = ", ".join(job_data.get("technical_skills") or []) or "relevant engineering skills"
-    responsibilities = "; ".join((job_data.get("responsibilities") or [])[:4]) or "core software development"
-    benefits = "; ".join((job_data.get("benefits") or [])[:3]) or "Not specified in job posting"
-
-    # Format recent conversation history cleanly
-    history_lines = []
-    if isinstance(conversation, list):
-        for item in conversation[-12:]:
-            if not isinstance(item, dict):
-                continue
-            sender = "Sophia (AI interviewer)" if (item.get("sender") == "ai") else "Candidate"
-            txt = (item.get("text") or "").strip()
-            if txt:
-                turn_type = item.get("turnType") or item.get("turn_type") or ""
-                order = item.get("questionOrder") or item.get("question_order")
-                context = f" [stage {order}; {turn_type}]" if order or turn_type else ""
-                history_lines.append(f"{sender}{context}: {txt}")
-    history_text = "\n".join(history_lines) if history_lines else "(Conversation just started)"
-
-    next_stage_instruction = (
-        f"Next stage if advancing: '{next_topic['label']}' (goal: {next_topic['goal']})."
-        if next_topic
-        else "This is the FINAL stage. If the candidate just answered this final topic, give a warm, natural human closing (no new interview question) and set should_complete=true."
-    )
-
-    follow_up_already_asked = any(
-        isinstance(item, dict)
-        and item.get("sender") == "ai"
-        and (item.get("turnType") or item.get("turn_type")) == "follow_up"
-        and (
-            str(item.get("questionOrder") or item.get("question_order") or "") == str(safe_idx + 1)
-            or not (item.get("questionOrder") or item.get("question_order"))
-        )
-        for item in conversation
-    ) if isinstance(conversation, list) else False
-
-    prompt = f"""You are Sophia, a warm, conversational AI interviewer representing {company} for the {job_title} position.
-Be empathetic, curious, and natural—like a thoughtful interviewer, not an automated quiz. Never claim to be human or a recruiter.
-
-[ROLE & COMPANY CONTEXT — use accurately if candidate asks questions]
-- Position: {job_title} at {company}
-- Work Mode: {job_data.get('work_mode', 'Not specified')} | Location: {job_data.get('location', 'Not specified')} | Type: {job_data.get('employment_type', 'Full Time')}
-- Experience Level: {job_data.get('experience', 'Not specified')} | Duration: {job_data.get('interview_duration', '5 minutes')}
-- Technical Skills: {skills}
-- Responsibilities: {responsibilities}
-- Job Summary: {(job_data.get('description') or '')[:500]}
-- Benefits: {benefits}
-(If the candidate asks something not listed above—like exact salary or specific team size—be transparent that it is not specified here and that the hiring team can confirm it.)
-
-[CANDIDATE PROFILE]
-- Name: {candidate_data.get('name', 'Candidate')}
-- Education: {candidate_data.get('education', '')} ({candidate_data.get('education_institute', '')})
-- Experience Summary: {candidate_data.get('experience_title', '')} — {(candidate_data.get('experience_desc') or '')[:250]}
-- Matched Skills: {', '.join(candidate_data.get('skills_matched') or [])}
-
-[INTERVIEW PACING]
-- Current stage ({safe_idx + 1} of {total_topics}): {current_topic['label']} — {current_topic['goal']}
-- {next_stage_instruction}
-- Follow-up already asked in this stage: {"yes; acknowledge the answer and move on, do not ask another follow-up" if follow_up_already_asked else "no; ask one concise follow-up only if the answer is unclear or invites a useful deeper example"}
-
-[CONVERSATION SO FAR]
-{history_text}
-
-[CANDIDATE JUST SAID]
-"{msg}"
-
-[HOW TO RESPOND LIKE A HUMAN]
-1. **Clarification request** (e.g. "what type of introduction?", "should I talk about projects?", "can you rephrase?", "what do you mean?"):
-   - Set turn_type="clarification", advance_stage=false, should_complete=false.
-   - Give a friendly, specific, helpful answer explaining what would be great to cover, and invite them to go ahead when ready. Do NOT move to the next interview stage.
-2. **Candidate asks Sophia a question** (e.g. "what tech stack do you use?", "is this remote?", "how is the team?", "how many rounds?") WITHOUT having answered the current interview question yet:
-   - Set turn_type="candidate_question", advance_stage=false, should_complete=false.
-   - Answer their question directly and warmly using the role context above, then naturally guide back to the current topic so they can share their answer.
-3. **Candidate answered the current topic, but a useful follow-up is still available**:
-   - If they have not received a follow-up in this stage and their answer is vague, incomplete, or contains a specific experience worth exploring, respond to a detail they actually shared and ask ONE focused follow-up about that same experience.
-   - Set turn_type="follow_up", advance_stage=false, should_complete=false. Do not repeat the original question or introduce a canned question.
-   - Do not ask a follow-up if the answer is already clear and complete, or if one was already asked in this stage.
-4. **Candidate answered the current topic and no follow-up is needed/available** (or said "I don't know" / "skip"):
-   - Set advance_stage=true.
-   - If they also asked a question, answer it briefly first.
-   - React naturally to what they actually said (avoid generic filler like "Thank you for that response!" or repeating their whole sentence), and ask ONE organic, conversational next question tailored to their answer and the next stage (or if final stage, set turn_type="closing", should_complete=true, and thank them warmly without asking another question).
-5. **Keep spoken length natural**: 2 to 4 crisp sentences max (under 75 words) so it sounds great spoken aloud on a video call. Never use bullet points, emojis, or markdown.
-
-Return strictly valid JSON only:
-{{
-  "turn_type": "clarification | candidate_question | follow_up | answer_accepted | closing",
-  "advance_stage": true,
-  "should_complete": false,
-  "reply": "Sophia's exact natural spoken response"
-}}"""
-
-    for model_name in CONVERSATIONAL_MODELS:
-        try:
-            response = client.models.generate_content(model=model_name, contents=prompt)
-            raw = _strip_json_fences(response.text or "")
-            if not raw:
-                continue
-            parsed = json.loads(raw)
-            reply = (parsed.get("reply") or "").strip()
-            if not reply:
-                continue
-            turn_type = (parsed.get("turn_type") or "answer_accepted").strip().lower()
-            if turn_type not in {"clarification", "candidate_question", "follow_up", "answer_accepted", "closing"}:
-                turn_type = "answer_accepted"
-            if turn_type == "follow_up" and follow_up_already_asked:
-                logger.warning("Ignoring a repeated follow-up in interview stage %s.", safe_idx + 1)
-                continue
-            advance_stage = bool(parsed.get("advance_stage", turn_type in {"answer_accepted", "closing"}))
-            if turn_type in {"clarification", "candidate_question", "follow_up"}:
-                advance_stage = False
-
-            next_idx = current_topic_index + (1 if advance_stage else 0)
-            should_complete = advance_stage and (
-                bool(parsed.get("should_complete", False)) or next_idx >= total_topics
-            )
-            if should_complete:
-                turn_type = "closing"
-                advance_stage = True
-                next_idx = total_topics
-
-            topic_label = (
-                "Completed"
-                if should_complete
-                else topics[min(next_idx, len(topics) - 1)]["label"]
-            )
-            return {
-                "reply": reply,
-                "turn_type": turn_type,
-                "advance_stage": advance_stage,
-                "next_topic_index": next_idx,
-                "should_complete": should_complete,
-                "topic_label": topic_label,
-            }
-        except Exception as e:
-            logger.warning(f"Conversational turn ({model_name}) failed: {e}")
-
-    raise InterviewAssistantUnavailable("The AI interviewer could not respond. Please try again.")

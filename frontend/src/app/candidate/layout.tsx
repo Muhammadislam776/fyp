@@ -116,21 +116,6 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
 
   // Check active navigation routes
   const isJobListsActive = pathname === "/candidate" || pathname.startsWith("/candidate/jobs");
-  const isInterviewRoom =
-    pathname.startsWith("/candidate/interviews/") &&
-    pathname !== "/candidate/interviews";
-
-  if (isInterviewRoom) {
-    return (
-      <div
-        className={`min-h-screen ${
-          appliedDark ? "dark admin-dark-mode bg-[#090d16] text-slate-100" : "bg-[#090d16] text-slate-100"
-        } font-sans antialiased selection:bg-sky-500 selection:text-white`}
-      >
-        {children}
-      </div>
-    );
-  }
 
   return (
     <div
