@@ -96,6 +96,7 @@ export default function InterviewRoomPage() {
 
   // Chat messages feed
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const chatMessagesRef = useRef<ChatMessage[]>([]);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
   // Media streams & hardware controls
@@ -193,16 +194,16 @@ export default function InterviewRoomPage() {
         if (data.alreadyCompleted || data.status === "Interview Completed" || (typeof data.overallScore === "number" && data.overallScore > 0)) {
           setInterviewCompleted(true);
           if (Array.isArray(data.savedAnswers) && data.savedAnswers.length > 0) {
-            setChatMessages(
-              data.savedAnswers.map((item, idx) => ({
-                id: item.id || item.questionId || `saved-${idx}`,
-                sender: item.sender === "ai" ? "ai" : "candidate",
-                text: item.text || item.transcript || "",
-                timestamp: item.timestamp || item.submittedAt || "",
-                isQuestion: item.isQuestion,
-                questionOrder: item.questionOrder,
-              }))
-            );
+            const mappedMessages: ChatMessage[] = data.savedAnswers.map((item, idx) => ({
+              id: item.id || item.questionId || `saved-${idx}`,
+              sender: item.sender === "ai" ? "ai" : "candidate",
+              text: item.text || item.transcript || "",
+              timestamp: item.timestamp || item.submittedAt || "",
+              isQuestion: item.isQuestion,
+              questionOrder: item.questionOrder,
+            }));
+            chatMessagesRef.current = mappedMessages;
+            setChatMessages(mappedMessages);
           }
         }
         return;
@@ -426,7 +427,7 @@ export default function InterviewRoomPage() {
       streamRef.current.getTracks().forEach((track) => track.stop());
     }
 
-    const transcriptToSend = finalChat || chatMessages;
+    const transcriptToSend = finalChat || chatMessagesRef.current;
 
     try {
       const res = await authenticatedFetch(`/api/applications/${id}/interview/`, {
@@ -438,19 +439,22 @@ export default function InterviewRoomPage() {
 
       if (res.ok) {
         const data = await res.json();
-        if (data.application) {
-          const app = data.application;
+        const app = data.application;
+        const ev = data.evaluation;
+        if (app || ev) {
           setSession((prev) =>
             prev
               ? {
                   ...prev,
-                  overallScore: app.overall_score,
-                  skillsMatchScore: app.skills_match_score,
-                  experienceMatchScore: app.experience_match_score,
-                  educationMatchScore: app.education_match_score,
-                  recommendation: app.recommendation,
-                  eligibility: app.eligibility,
-                  aiFeedback: app.ai_feedback,
+                  status: app?.status || "Interview Completed",
+                  alreadyCompleted: true,
+                  overallScore: app?.overallScore ?? app?.overall_score ?? ev?.overall_score,
+                  skillsMatchScore: app?.skillsMatchScore ?? app?.skills_match_score ?? ev?.skills_match_score,
+                  experienceMatchScore: app?.experienceMatchScore ?? app?.experience_match_score ?? ev?.experience_match_score,
+                  educationMatchScore: app?.educationMatchScore ?? app?.education_match_score ?? ev?.education_match_score,
+                  recommendation: app?.recommendation ?? ev?.recommendation,
+                  eligibility: app?.eligibility ?? ev?.eligibility,
+                  aiFeedback: app?.aiFeedback ?? app?.ai_feedback ?? ev?.ai_feedback,
                 }
               : prev
           );
@@ -461,7 +465,7 @@ export default function InterviewRoomPage() {
     } finally {
       setEvaluatingResults(false);
     }
-  }, [id, chatMessages, stopCandidateListening]);
+  }, [id, stopCandidateListening]);
 
   // Overall Countdown Timer logic
   useEffect(() => {
@@ -583,25 +587,26 @@ export default function InterviewRoomPage() {
       const currentOrder = currentQuestionIndex + 1;
       const candidateMsgId = `cand-msg-q${currentOrder}`;
 
-      let updatedChat: ChatMessage[] = [];
-      setChatMessages((prev) => {
-        const alreadyAnswered = prev.some(
-          (m) => m.id === candidateMsgId || (m.sender === "candidate" && m.questionOrder === currentOrder)
-        );
-        if (alreadyAnswered) {
-          updatedChat = prev;
-          return prev;
-        }
-        const newMsg: ChatMessage = {
-          id: candidateMsgId,
-          sender: "candidate",
-          text: finalAnswerText,
-          timestamp: nowStr,
-          questionOrder: currentOrder,
-        };
-        updatedChat = [...prev, newMsg];
-        return updatedChat;
-      });
+      const prevMsgs = chatMessagesRef.current;
+      const alreadyAnswered = prevMsgs.some(
+        (m) => m.id === candidateMsgId || (m.sender === "candidate" && m.questionOrder === currentOrder)
+      );
+      const updatedChat: ChatMessage[] = alreadyAnswered
+        ? prevMsgs
+        : [
+            ...prevMsgs,
+            {
+              id: candidateMsgId,
+              sender: "candidate",
+              text: finalAnswerText,
+              timestamp: nowStr,
+              questionOrder: currentOrder,
+            },
+          ];
+      if (!alreadyAnswered) {
+        chatMessagesRef.current = updatedChat;
+        setChatMessages(updatedChat);
+      }
 
       // Upload recording chunk to Cloudflare R2
       if (currentQ) {
@@ -632,13 +637,12 @@ export default function InterviewRoomPage() {
         const nextQuestionId = `ai-msg-q${nextOrder}`;
 
         // Add next question to chat ONCE
-        setChatMessages((prev) => {
-          const alreadyExists = prev.some(
-            (m) => m.id === nextQuestionId || (m.isQuestion && m.questionOrder === nextOrder)
-          );
-          if (alreadyExists) return prev;
-          return [
-            ...prev,
+        const alreadyExists = chatMessagesRef.current.some(
+          (m) => m.id === nextQuestionId || (m.isQuestion && m.questionOrder === nextOrder)
+        );
+        if (!alreadyExists) {
+          const nextMsgs: ChatMessage[] = [
+            ...chatMessagesRef.current,
             {
               id: nextQuestionId,
               sender: "ai",
@@ -648,7 +652,9 @@ export default function InterviewRoomPage() {
               questionOrder: nextOrder,
             },
           ];
-        });
+          chatMessagesRef.current = nextMsgs;
+          setChatMessages(nextMsgs);
+        }
 
         // Trigger voice synthesis
         triggerQuestionPlayback(nextQ.text, nextIdx);
@@ -682,7 +688,7 @@ export default function InterviewRoomPage() {
     const nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
     // Question 1 appears in the Chat section ONCE
-    setChatMessages([
+    const initialMessages: ChatMessage[] = [
       {
         id: `ai-msg-q1`,
         sender: "ai",
@@ -691,7 +697,9 @@ export default function InterviewRoomPage() {
         isQuestion: true,
         questionOrder: 1,
       },
-    ]);
+    ];
+    chatMessagesRef.current = initialMessages;
+    setChatMessages(initialMessages);
 
     // Ensure video stream attaches
     setTimeout(() => {

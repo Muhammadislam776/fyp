@@ -434,6 +434,14 @@ class CandidateApplicationDetailView(generics.RetrieveAPIView):
         ).select_related("job")
 
 
+def _is_interview_completed(application: CandidateApplication) -> bool:
+    """Return True only when the interview has actually been completed and finalized."""
+    return (
+        application.status == "Interview Completed"
+        or (application.overall_score is not None and application.overall_score > 0)
+    )
+
+
 class CandidateInterviewSessionView(APIView):
     permission_classes = [IsCandidate]
 
@@ -451,7 +459,7 @@ class CandidateInterviewSessionView(APIView):
             return Response({"detail": "Interview not found."}, status=status.HTTP_404_NOT_FOUND)
 
         # Check if interview is already completed and permanently locked
-        if application.status == "Interview Completed" or application.overall_score is not None:
+        if _is_interview_completed(application):
             return Response({
                 "applicationId": application.id,
                 "jobTitle": application.job.title,
@@ -541,7 +549,7 @@ class ScheduleInterviewView(APIView):
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
         # Permanent retake prevention: if interview is already completed, block scheduling/rescheduling
-        if app.status == "Interview Completed" or app.overall_score is not None:
+        if _is_interview_completed(app):
             return Response(
                 {
                     "error": "This interview has already been completed and finalized. Candidates cannot retake or reschedule this interview.",
@@ -606,7 +614,7 @@ class ScheduleInterviewView(APIView):
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
         # Permanent retake prevention: if interview is already completed, block scheduling/rescheduling
-        if app.status == "Interview Completed" or app.overall_score is not None:
+        if _is_interview_completed(app):
             return Response(
                 {
                     "error": "This interview has already been completed and finalized. Candidates cannot retake or reschedule this interview.",
@@ -730,7 +738,7 @@ class SubmitInterviewView(APIView):
             app = CandidateApplication.objects.get(id=pk, candidate=request.user)
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
-        if app.status == "Interview Completed" or app.overall_score is not None:
+        if _is_interview_completed(app):
             return Response(
                 {"detail": "This interview has already been completed and cannot be retaken."},
                 status=status.HTTP_409_CONFLICT,
