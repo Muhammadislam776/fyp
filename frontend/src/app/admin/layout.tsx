@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
+import SmartHireLogo from "@/components/SmartHireLogo";
 import { authenticatedFetch, logoutUser, getStoredUser, type AuthUser } from "@/lib/auth";
 import { AdminThemeProvider, useAdminTheme } from "@/context/AdminThemeContext";
 
@@ -112,12 +113,11 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           {/* Brand Header */}
           <div className={`h-16 flex items-center border-b border-[#f0f3f7] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <Link href="/admin" className="flex items-center gap-2">
-              <span
-                className="text-[32px] font-black tracking-tight font-sans leading-none transition-colors duration-200"
-                style={{ color: activeScheme.primary }}
-              >
-                bRd
-              </span>
+              <SmartHireLogo
+                variant={isExpanded ? "full" : "icon"}
+                theme="light"
+                size="sm"
+              />
             </Link>
 
             {/* Toggle Circle: Shows when expanded. If pinned: circle with dot. If hovered: hollow circle to pin. */}
@@ -504,7 +504,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
 
           {/* Footer */}
           <footer className="px-5 sm:px-8 py-5 text-center text-xs text-slate-400 border-t border-slate-200/50 mt-auto">
-            © 2026, Powered by <span className="font-semibold text-slate-600">BRDIGITECH</span>
+            © 2026, Powered by <span className="font-semibold text-slate-600">SMARTHIRE</span>
           </footer>
         </div>
       </div>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { loginWithProvider } from "@/lib/socialLogin";
+import SmartHireLogo from "@/components/SmartHireLogo";
 
 type Role = "candidate" | "recruiter";
 
@@ -102,14 +103,7 @@ export default function SignupPage() {
 
           {/* Top Branding / Logo */}
           <div className="relative z-10 flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                <path d="M12 2C6.48 2 2 6.48 2 12c0 3.69 2.47 6.8 5.86 7.74-.11-.7-.21-1.78.04-2.55.23-.7.74-2.26 1.49-4.52.48-1.46 1.34-2.45 2.61-2.45 1.54 0 2.27 1.15 2.27 2.53 0 1.54-.98 3.86-1.49 6-.42 1.77.89 3.22 2.63 3.22 3.16 0 5.6-3.33 5.6-8.15 0-4.26-3.06-7.24-7.44-7.24-5.07 0-8.04 3.8-8.04 7.73 0 1.53.59 3.17 1.33 4.06.15.18.17.34.12.53-.13.55-.42 1.72-.48 1.96-.08.31-.25.38-.58.23-2.17-1.01-3.53-4.18-3.53-6.73 0-5.48 3.98-10.51 11.48-10.51 6.03 0 10.72 4.3 10.72 10.05 0 5.99-3.77 10.82-9.01 10.82-1.76 0-3.41-.91-3.98-1.99l-1.08 4.14c-.39 1.51-1.45 3.4-2.16 4.56 1.62.5 3.35.77 5.15.77 8.28 0 15-6.72 15-15S18.28 2 12 2z" />
-              </svg>
-            </div>
-            <span className="text-base sm:text-lg font-bold tracking-tight text-white font-sans">
-              AIRecruit360
-            </span>
+            <SmartHireLogo size="sm" theme="dark" />
           </div>
 
           {/* Floating 3D Stacked Card Illustration */}

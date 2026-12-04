@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { loginWithProvider } from "@/lib/socialLogin";
 import { setAuthData } from "@/lib/auth";
+import SmartHireLogo from "@/components/SmartHireLogo";
 
 type PortalType = "recruiter" | "candidate" | "admin";
 
@@ -103,13 +104,8 @@ export default function LoginPage() {
           <section className="w-full lg:w-[48%] flex flex-col justify-between overflow-hidden pr-0 lg:pr-4">
             <div>
               {/* Badge Row */}
-              <div className="flex items-center gap-2 mb-6 sm:mb-8">
-                <div className="w-8 h-8 rounded-xl bg-[#ea580c] flex items-center justify-center text-white shadow-sm">
-                  {/* Asterisk / Spark Logo */}
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12 2L13.5 8.5L20 7L15.5 12L20 17L13.5 15.5L12 22L10.5 15.5L4 17L8.5 12L4 7L10.5 8.5L12 2Z" />
-                  </svg>
-                </div>
+              <div className="flex items-center gap-2.5 mb-6 sm:mb-8">
+                <SmartHireLogo size="md" theme="light" />
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#ecfdf5] text-[#10b981] border border-[#a7f3d0]">
                   v3.0
                 </span>

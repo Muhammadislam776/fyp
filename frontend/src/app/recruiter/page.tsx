@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { CandidateProfile, JobOpening, CandidateApplication } from "@/lib/interviewData";
 import AuthGuard from "@/components/AuthGuard";
+import SmartHireLogo from "@/components/SmartHireLogo";
 import { authenticatedFetch, clearAuthData } from "@/lib/auth";
 
 function toLocalDateTimeValue(date: Date) {
@@ -1266,19 +1267,12 @@ export default function RecruiterDashboard() {
           {/* Logo & Brand Header */}
           <div className={`h-16 flex items-center border-b border-[#f0f3f7] dark:border-slate-700 ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#0d6efd] flex items-center justify-center text-white font-bold shadow-xs shrink-0">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M12 2L13.5 8.5L20 7L15.5 12L20 17L13.5 15.5L12 22L10.5 15.5L4 17L8.5 12L4 7L10.5 8.5L12 2Z" />
-                </svg>
-              </div>
-              {isExpanded && (
-                <div>
-                  <span className="text-2xl font-black text-[#0d6efd] tracking-tight block leading-none">bRd</span>
-                  <span className="text-[10px] text-slate-400 font-semibold tracking-wider uppercase block mt-0.5">
-                    Recruiter Portal
-                  </span>
-                </div>
-              )}
+              <SmartHireLogo
+                variant={isExpanded ? "full" : "icon"}
+                theme="auto"
+                size="sm"
+                subtitle={isExpanded ? "Recruiter Portal" : undefined}
+              />
             </div>
 
             {/* Toggle Circle: Shows when expanded. If pinned: circle with dot. If hovered: hollow circle to pin. */}

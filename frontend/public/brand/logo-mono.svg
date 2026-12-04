@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" width="240" height="64" fill="none" role="img" aria-label="SmartHire logo">
+  <rect x="4" y="8" width="48" height="48" rx="14" fill="#0B1220" />
+  <path
+    d="M16 22C16 19.7909 17.7909 18 20 18H36C38.2091 18 40 19.7909 40 22V34C40 36.2091 38.2091 38 36 38H27L20.5 44V38H20C17.7909 38 16 36.2091 16 34V22Z"
+    stroke="#FFFFFF"
+    stroke-width="2.4"
+    stroke-linejoin="round"
+  />
+  <path d="M22.5 28.5L26.5 32.5L34.5 24" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="39.5" cy="19.5" r="3.2" fill="#FFFFFF" />
+  <text x="64" y="42" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.8" fill="#0B1220">SmartHire</text>
+</svg>

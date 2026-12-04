@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
+import SmartHireLogo from "@/components/SmartHireLogo";
 import { getStoredUser, logoutUser, type AuthUser } from "@/lib/auth";
 
 export default function CandidateLayout({
@@ -147,9 +148,11 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
           {/* Brand Header */}
           <div className={`h-16 flex items-center border-b border-[#f0f3f7] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <Link href="/candidate" className="flex items-center gap-2">
-              <span className="text-[32px] font-black tracking-tight font-sans leading-none text-[#0284c7]">
-                bRd
-              </span>
+              <SmartHireLogo
+                variant={isExpanded ? "full" : "icon"}
+                theme="light"
+                size="sm"
+              />
             </Link>
 
             {/* Toggle Circle: Shows when expanded (either pinned OR hovered).
@@ -428,7 +431,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
 
           {/* Footer matching screenshot: © 2026, Powered by BRDIGITECH */}
           <footer className="px-5 sm:px-8 py-5 text-left text-xs text-slate-400 mt-auto">
-            © 2026, Powered by <span className="font-semibold text-slate-600">BRDIGITECH</span>
+            © 2026, Powered by <span className="font-semibold text-slate-600">SMARTHIRE</span>
           </footer>
         </div>
       </div>
