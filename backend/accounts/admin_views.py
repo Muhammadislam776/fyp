@@ -548,7 +548,7 @@ class AdminApplicationListView(APIView):
                 "email": a.email,
                 "job_id": a.job.id if a.job else "",
                 "job_title": a.job.title if a.job else "General Application",
-                "company": a.job.company if a.job else "AiDigitech",
+                "company": a.job.company if a.job else "SmartHire",
                 "status": a.status or "Interview Scheduled",
                 "match_score": a.match_score or 75,
                 "overall_score": a.overall_score or 75,

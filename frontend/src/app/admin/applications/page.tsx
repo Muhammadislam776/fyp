@@ -105,7 +105,7 @@ export default function AdminApplicationsPage() {
           Candidate Applications
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">AiDigitech</span>
+          Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">SmartHire</span>
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Review and manage all candidate applications

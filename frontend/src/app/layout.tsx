@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "InterviewAI - Intelligent Recruitment Platform",
+  title: "SmartHire - Intelligent Recruitment Platform",
   description:
     "AI-assisted resume screening, structured interview evaluation, and candidate assessment.",
 };

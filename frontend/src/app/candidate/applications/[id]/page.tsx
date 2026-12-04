@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { authenticatedFetch } from "@/lib/auth";
+import { canCandidateScheduleInterview } from "@/lib/interviewEligibility";
 
 type TimelineItem = { step?: string; date?: string; completed?: boolean; detail?: string };
 
@@ -73,6 +74,7 @@ export default function ApplicationDetailPage() {
   const [scheduleNote, setScheduleNote] = useState("");
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
 
   useEffect(() => {
     // Check initial dark mode from DOM or candidate_theme_mode
@@ -104,13 +106,25 @@ export default function ApplicationDetailPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let interval: number | undefined;
+    const timeout = window.setTimeout(() => {
+      setCurrentTime(Date.now());
+      interval = window.setInterval(() => setCurrentTime(Date.now()), 30_000);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const loadApplication = useCallback(async () => {
     if (!params.id) return;
-    setLoading(true);
     try {
       const res = await authenticatedFetch(`/api/applications/${params.id}/`);
       if (res.ok) {
@@ -150,12 +164,12 @@ export default function ApplicationDetailPage() {
           recommendation: data.recommendation || (data.matchScore <= 60 ? "Not Recommended" : data.matchScore <= 70 ? "Conditional" : data.matchScore <= 80 ? "Recommended" : "Highly Recommended"),
           eligibility: data.eligibility || (data.matchScore <= 60 ? "Not Eligible" : data.matchScore <= 70 ? "Conditional (Recruiter Discretion)" : data.matchScore <= 80 ? "Eligible" : "Directly Eligible (Priority)"),
           recruiterApprovedInterview: Boolean(data.recruiterApprovedInterview),
-          canScheduleInterview: typeof data.canScheduleInterview === "boolean" ? data.canScheduleInterview : (data.matchScore >= 71 || (data.matchScore >= 61 && data.recruiterApprovedInterview)),
+          canScheduleInterview: canCandidateScheduleInterview(data),
           status: data.status || "Application Submitted",
           overallScore: data.overallScore || 0,
           scheduledInterviewAt: data.scheduledInterviewAt || null,
           aiFeedback: data.aiFeedback || "",
-          interviewStatus: data.status ? `Interview: ${data.status.toLowerCase()}` : "Interview: scheduled",
+          interviewStatus: data.status ? `Interview: ${data.status.toLowerCase()}` : "Interview: awaiting recruiter decision",
           jobDescription: data.jobDescription || "",
           jobResponsibilities: data.jobResponsibilities || [
             "Develop, test, and deploy web applications with high quality code.",
@@ -184,7 +198,8 @@ export default function ApplicationDetailPage() {
   }, [params.id]);
 
   useEffect(() => {
-    loadApplication();
+    const request = window.setTimeout(() => void loadApplication(), 0);
+    return () => window.clearTimeout(request);
   }, [loadApplication]);
 
   if (loading) {
@@ -251,7 +266,7 @@ export default function ApplicationDetailPage() {
               Application for {application.appliedJobTitle} at {application.company}
             </p>
             <p className={`text-xs mt-1 ${subTextClass}`}>
-              Organisation: <span className={`font-semibold ${headingTextClass}`}>AiDigitech</span>
+              Organisation: <span className={`font-semibold ${headingTextClass}`}>SmartHire</span>
             </p>
           </div>
 
@@ -296,16 +311,18 @@ export default function ApplicationDetailPage() {
           {/* Eligibility badge */}
           <span
             className={`px-3 py-1 rounded-md text-xs font-semibold text-white shadow-xs ${
-              (application.matchScore || 0) <= 60
+              application.recruiterApprovedInterview
+                ? "bg-emerald-600"
+                : application.status === "Interview Declined"
                 ? "bg-rose-600"
-                : (application.matchScore || 0) <= 70
-                ? application.recruiterApprovedInterview ? "bg-emerald-600" : "bg-amber-500"
-                : "bg-emerald-600"
+                : "bg-amber-500"
             }`}
           >
             {application.recruiterApprovedInterview
-              ? "Eligible (Approved by Recruiter)"
-              : (application.eligibility || ((application.matchScore || 0) <= 60 ? "Not Eligible" : (application.matchScore || 0) <= 70 ? "Conditional (Recruiter Discretion)" : "Eligible"))}
+              ? "Interview Approved by Recruiter"
+              : application.status === "Interview Declined"
+              ? "Interview Declined"
+              : "Awaiting Recruiter Decision"}
           </span>
 
           {/* Interview status badge */}
@@ -862,7 +879,8 @@ export default function ApplicationDetailPage() {
                     <span>📊 View Interview Results & Score →</span>
                   </button>
                 </div>
-              ) : application.scheduledInterviewAt && new Date(application.scheduledInterviewAt).getTime() > Date.now() ? (
+              ) : application.canScheduleInterview && application.scheduledInterviewAt &&
+                (currentTime === null || new Date(application.scheduledInterviewAt).getTime() > currentTime) ? (
                 /* If scheduled for future: hide Start Interview Now until scheduled time */
                 <div className="space-y-3">
                   <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 space-y-2">
@@ -897,72 +915,38 @@ export default function ApplicationDetailPage() {
                     <span>Reschedule Interview</span>
                   </button>
                 </div>
-              ) : (application.matchScore || 0) <= 60 ? (
-                /* Tier 1: Score <= 60 -> Not Recommended (NO interview) */
+              ) : !application.canScheduleInterview ? (
                 <div className="space-y-3">
-                  <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 space-y-2">
+                  <div className={`p-4 rounded-xl border space-y-2 ${
+                    application.status === "Interview Declined" || application.status === "Rejected"
+                      ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
+                      : "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
+                  }`}>
                     <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
-                      <span>🚫</span>
-                      <span>Not Recommended for Interview</span>
+                      <span>{application.status === "Interview Declined" || application.status === "Rejected" ? "Interview decision" : application.recruiterApprovedInterview ? "Interview unavailable" : "Pending review"}</span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Your resume match score is <strong>{application.matchScore || 0}%</strong> (below the 61% threshold). In accordance with the hiring criteria, candidates in this tier are not eligible for the AI interview round.
-                    </p>
-                  </div>
-                  <div className="text-[11px] text-slate-400 text-center italic">
-                    Interview scheduling is closed for this application.
-                  </div>
-                </div>
-              ) : (application.matchScore || 0) <= 70 && !application.recruiterApprovedInterview ? (
-                /* Tier 2: Score 61-70 -> Conditional (Recruiter choice, not yet approved) */
-                <div className="space-y-3">
-                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
-                      <span>⏳</span>
-                      <span>Conditional Review — Recruiter Discretion</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Your resume match score is <strong>{application.matchScore}% (Conditional)</strong>. Interview scheduling is strictly subject to the recruiter&apos;s choice. Once the recruiter reviews your profile and approves it, interview scheduling will unlock automatically.
+                      {application.status === "Interview Declined" || application.status === "Rejected"
+                        ? "The recruiter has declined an interview for this application."
+                        : application.recruiterApprovedInterview
+                        ? "Interview access is currently unavailable for this application."
+                        : "Your application is being reviewed. Interview access will become available if the recruiter approves it."}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px] text-center">
-                    Status: Awaiting Recruiter Decision
+                    Status: {application.status === "Interview Declined" || application.status === "Rejected" ? "Interview declined" : application.recruiterApprovedInterview ? application.interviewStatus : "Awaiting recruiter decision"}
                   </div>
                 </div>
               ) : (
-                /* Tier 2 (Approved), Tier 3 (71-80 Recommended), or Tier 4 (81-100 Highly Recommended) */
                 <div className="space-y-3">
-                  {(application.matchScore || 0) >= 81 ? (
-                    <div className="p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-500 dark:text-indigo-300 text-xs font-medium space-y-1">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <span>🌟</span>
-                        <span>Highly Recommended Candidate ({application.matchScore}%)</span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Your resume showed exceptional alignment! An AI interview invitation has been issued for your profile. Please schedule your session below.
-                      </p>
+                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium space-y-1">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <span>Interview access approved</span>
                     </div>
-                  ) : (application.matchScore || 0) >= 71 ? (
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium space-y-1">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <span>✨</span>
-                        <span>Recommended Candidate ({application.matchScore}%)</span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        Your profile qualifies for the AI interview round! You can start immediately or schedule a preferred time.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium space-y-1">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <span>✅</span>
-                        <span>Interview Approved by Recruiter</span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        The recruiter has reviewed your conditional application and unlocked interview access for you!
-                      </p>
-                    </div>
-                  )}
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      The recruiter approved your interview. You can start now or schedule a time that works for you.
+                    </p>
+                  </div>
 
                   <button
                     type="button"

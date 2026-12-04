@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { authenticatedFetch, getStoredUser, type AuthUser } from "@/lib/auth";
+import LocationPicker, { type SelectedLocation } from "@/components/LocationPicker";
 
 export type JobDetail = {
   id: string;
@@ -39,7 +40,7 @@ export default function JobDetailsPage() {
   const [applicantName, setApplicantName] = useState("");
   const [applicantEmail, setApplicantEmail] = useState("");
   const [applicantPhone, setApplicantPhone] = useState("");
-  const [applicantLocation, setApplicantLocation] = useState("");
+  const [applicantLocation, setApplicantLocation] = useState<SelectedLocation | null>(null);
   const [conductedLanguage, setConductedLanguage] = useState("English");
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
@@ -158,7 +159,9 @@ export default function JobDetailsPage() {
       errors.email = "Please enter a valid email address.";
     }
     if (!applicantPhone.trim()) errors.phone = "Phone number is required.";
-    if (!applicantLocation.trim()) errors.location = "Location is required.";
+    if (!applicantLocation || !applicantLocation.countryId || !applicantLocation.cityId) {
+      errors.location = "Please select both a country and a city.";
+    }
     if (!resumeFile) errors.resume = "Please upload your resume.";
     return errors;
   };
@@ -168,7 +171,9 @@ export default function JobDetailsPage() {
     applicantEmail.trim() !== "" &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(applicantEmail.trim()) &&
     applicantPhone.trim() !== "" &&
-    applicantLocation.trim() !== "" &&
+    applicantLocation !== null &&
+    applicantLocation.countryId > 0 &&
+    applicantLocation.cityId > 0 &&
     resumeFile !== null;
 
   const handleApplySubmit = async (e: React.FormEvent) => {
@@ -203,7 +208,11 @@ export default function JobDetailsPage() {
       formData.append("name", applicantName || user?.full_name || "Candidate");
       formData.append("email", applicantEmail || user?.email || "candidate@example.com");
       formData.append("phone", applicantPhone);
-      formData.append("location", applicantLocation || job.location);
+      formData.append("location", applicantLocation ? applicantLocation.formatted : "");
+      if (applicantLocation) {
+        formData.append("country_id", String(applicantLocation.countryId));
+        formData.append("city_id", String(applicantLocation.cityId));
+      }
       formData.append("experience", job.experience || "Entry Level");
       formData.append("careerLevel", job.experience || "Entry Level");
       formData.append("resumeFileName", resumeFileName || "Resume.pdf");
@@ -305,7 +314,7 @@ export default function JobDetailsPage() {
 
         <div className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{job.company}</div>
         <div className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-          Organisation: <span className="text-slate-700 dark:text-slate-300 font-medium">AiDigitech</span>
+          Organisation: <span className="text-slate-700 dark:text-slate-300 font-medium">SmartHire</span>
         </div>
 
         {/* Header Pills */}
@@ -695,7 +704,7 @@ export default function JobDetailsPage() {
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">Apply for {job.title}</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{job.company}</p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Organisation: <span className="text-slate-700 dark:text-slate-300 font-medium">AiDigitech</span>
+                Organisation: <span className="text-slate-700 dark:text-slate-300 font-medium">SmartHire</span>
               </p>
             </div>
 
@@ -829,19 +838,22 @@ export default function JobDetailsPage() {
                     )}
                   </div>
                   <div>
-                    <input
-                      type="text"
+                    <LocationPicker
                       value={applicantLocation}
-                      onChange={(e) => {
-                        setApplicantLocation(e.target.value);
-                        if (formTouched) setFieldErrors((prev) => ({ ...prev, location: e.target.value.trim() ? "" : "Location is required." }));
+                      onChange={(loc) => {
+                        setApplicantLocation(loc);
+                        if (formTouched) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            location:
+                              loc && loc.countryId && loc.cityId
+                                ? ""
+                                : "Please select both a country and a city.",
+                          }));
+                        }
                       }}
-                      placeholder="Your Location *"
-                      className={`w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131c2d] border ${formTouched && fieldErrors.location ? "border-red-500" : "border-slate-300 dark:border-slate-700/80"} text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 transition-colors`}
+                      error={formTouched ? fieldErrors.location : ""}
                     />
-                    {formTouched && fieldErrors.location && (
-                      <p className="text-[11px] text-red-500 mt-1 ml-1">{fieldErrors.location}</p>
-                    )}
                   </div>
                 </div>
 

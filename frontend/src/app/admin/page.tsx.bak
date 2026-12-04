@@ -1096,7 +1096,7 @@ export default function AdminDashboardPage() {
               AI Recruitment Dashboard
             </h1>
             <span className="bs-badge-primary px-3 py-1 rounded-full text-xs font-bold tracking-wide">
-              AiDigitech • Enterprise Tier
+              SmartHire • Enterprise Tier
             </span>
           </div>
 
