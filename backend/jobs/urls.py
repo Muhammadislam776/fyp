@@ -5,8 +5,10 @@ from .views import (
     CandidateApplicationListCreateView,
     CandidateApplicationDetailView,
     CandidateInterviewSessionView,
+    CandidateInterviewResponseView,
     ScheduleInterviewView,
     ApproveConditionalInterviewView,
+    DeclineInterviewView,
     SubmitInterviewView,
     InterviewAnswerUploadView,
     RecruiterDashboardAnalyticsView,
@@ -21,6 +23,14 @@ from .views import (
     OrgInterviewDetailView,
     PlanListView,
     ApiKeyListCreateView,
+    StartRetellDidInterviewView,
+    RetellWebCallCreateView,
+    DIDEchoSessionCreateView,
+    SaveInterviewAnswerView,
+    EndRetellDidInterviewView,
+    InterviewStatusView,
+    CountryListView,
+    CountryCityListView,
 )
 
 urlpatterns = [
@@ -30,9 +40,11 @@ urlpatterns = [
     path("applications/", CandidateApplicationListCreateView.as_view(), name="application_list_create"),
     path("applications/<str:id>/", CandidateApplicationDetailView.as_view(), name="application_detail"),
     path("applications/<str:pk>/interview/session/", CandidateInterviewSessionView.as_view(), name="interview_session"),
+    path("applications/<str:pk>/interview/respond/", CandidateInterviewResponseView.as_view(), name="interview_respond"),
     path("applications/<str:pk>/schedule/", ScheduleInterviewView.as_view(), name="schedule_interview"),
     path("applications/<str:pk>/schedule-interview/", ScheduleInterviewView.as_view(), name="schedule_interview_alias"),
     path("applications/<str:pk>/approve-interview/", ApproveConditionalInterviewView.as_view(), name="approve_conditional_interview"),
+    path("applications/<str:pk>/decline-interview/", DeclineInterviewView.as_view(), name="decline_interview"),
     path("applications/<str:pk>/interview/", SubmitInterviewView.as_view(), name="submit_interview"),
     path(
         "applications/<str:pk>/interview/answer/",
@@ -56,4 +68,16 @@ urlpatterns = [
     path("org/interviews/<int:id>/", OrgInterviewDetailView.as_view(), name="org_interview_detail"),
     path("plans/", PlanListView.as_view(), name="plan_list"),
     path("org/api-keys/", ApiKeyListCreateView.as_view(), name="org_api_keys"),
+
+    # --- Retell AI + D-ID Echo Live Interview Endpoints ---
+    path("interviews/start/", StartRetellDidInterviewView.as_view(), name="interviews_start"),
+    path("interviews/retell-web-call/", RetellWebCallCreateView.as_view(), name="interviews_retell_web_call"),
+    path("interviews/did-session/", DIDEchoSessionCreateView.as_view(), name="interviews_did_session"),
+    path("interviews/save-answer/", SaveInterviewAnswerView.as_view(), name="interviews_save_answer"),
+    path("interviews/end/", EndRetellDidInterviewView.as_view(), name="interviews_end"),
+    path("interviews/<str:interview_id>/status/", InterviewStatusView.as_view(), name="interviews_status"),
+
+    # --- Locations (Countries & Cities) ---
+    path("locations/countries/", CountryListView.as_view(), name="location_countries"),
+    path("locations/countries/<str:country_id>/cities/", CountryCityListView.as_view(), name="location_country_cities"),
 ]

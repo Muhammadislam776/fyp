@@ -561,223 +561,986 @@ flowchart LR
 
 ### 4.7.1 Entity Relationship Diagram (ERD)
 
+The logical data model enforces relational integrity across **26 active PostgreSQL tables** (3 in `accounts`, 23 in `jobs`). The abstract base class `OrgScoped` is not a database table; it contributes the indexed `organization_id` column to eight multi-tenant tables (`jobs_jobpost`, `jobs_candidateinfo`, `jobs_applicationquestionnaire`, `jobs_voluntarydisclosure`, `jobs_application`, `jobs_interview`, `jobs_didechosession`, and `jobs_organizationsubscription`).
+
 ### Figure 4.7: Entity Relationship Diagram
 
 ```mermaid
 erDiagram
-    User ||--o| CandidateProfile : "1:1"
-    User ||--o| RecruiterProfile : "1:1"
-    User ||--o{ JobOpening : "1:N"
-    User ||--o{ CandidateApplication : "1:N"
-    JobOpening ||--o{ CandidateApplication : "1:N"
-    CandidateApplication ||--o{ InterviewAnswer : "1:N"
+    accounts_user ||--o| accounts_candidateprofile : "1:1"
+    accounts_user ||--o| accounts_recruiterprofile : "1:1"
+    accounts_user o|--o{ accounts_user : "reviews (self)"
+    accounts_user o|--o{ jobs_jobopening : "creates (SET_NULL)"
+    accounts_user o|--o{ jobs_candidateapplication : "submits (SET_NULL)"
 
-    User {
+    countries ||--o{ cities : "contains"
+    countries o|--o{ jobs_candidateapplication : "country (SET_NULL)"
+    cities o|--o{ jobs_candidateapplication : "city (SET_NULL)"
+
+    jobs_jobopening ||--o{ jobs_candidateapplication : "receives"
+    jobs_candidateapplication ||--o{ jobs_interviewanswer : "records"
+    jobs_candidateapplication o|--o{ jobs_didechosession : "streams_avatar"
+    jobs_applicationquestionnaire o|--o| jobs_candidateapplication : "1:1"
+    jobs_voluntarydisclosure o|--o| jobs_candidateapplication : "1:1"
+
+    jobs_candidateinfo ||--o{ jobs_application : "submits"
+    jobs_jobpost ||--o{ jobs_application : "receives"
+    jobs_applicationquestionnaire o|--o| jobs_application : "1:1"
+    jobs_voluntarydisclosure o|--o| jobs_application : "1:1"
+    jobs_application o|--o| jobs_interview : "schedules"
+
+    jobs_interview ||--o{ jobs_interviewquestion : "contains"
+    jobs_interview ||--o{ jobs_interviewinvitation : "issues"
+    jobs_interview ||--o| jobs_interviewtranscript : "generates"
+    jobs_interview ||--o| jobs_interviewresult : "produces"
+    jobs_interview o|--o{ jobs_didechosession : "uses"
+    jobs_interviewresult ||--o{ jobs_interviewresultimage : "attaches"
+
+    jobs_plan ||--o{ jobs_planfeature : "includes"
+    jobs_plan ||--o{ jobs_organizationsubscription : "selected_by"
+    jobs_organizationsubscription ||--o| jobs_apikey : "owns"
+
+    accounts_user {
         bigint id PK
         varchar email UK
-        varchar password
         varchar full_name
         varchar role
         varchar recruiter_status
-        boolean is_active
-        datetime date_joined
+        bigint recruiter_reviewed_by_id FK
     }
 
-    CandidateProfile {
+    accounts_candidateprofile {
         bigint id PK
         bigint user_id FK
         varchar phone
         varchar location
-        varchar education
-        text skills
-        text experience
         varchar avatar_r2_key
-        varchar avatar_url
     }
 
-    RecruiterProfile {
+    accounts_recruiterprofile {
         bigint id PK
         bigint user_id FK
         varchar company_name
         varchar designation
-        varchar company_website
-        varchar contact_number
         varchar avatar_r2_key
-        varchar avatar_url
     }
 
-    JobOpening {
-        varchar id PK
-        varchar title
-        varchar company
+    countries {
+        bigint id PK
+        varchar name
+        varchar iso2 UK
+        varchar iso3
+        varchar phone_code
+    }
+
+    cities {
+        bigint id PK
+        bigint country_id FK
+        varchar name
+        varchar state
+        numeric latitude
+        numeric longitude
+    }
+
+    jobs_jobtitle {
+        bigint id PK
+        varchar title UK
         varchar department
-        varchar employment_type
-        varchar work_mode
-        varchar experience
-        varchar interview_duration
-        varchar salary_range
-        text description
-        jsonb technical_skills
-        jsonb required_qualifications
-        bigint created_by_id FK
-        datetime created_at
+        varchar seniority
+        varchar normalized
     }
 
-    CandidateApplication {
+    jobs_location {
+        bigint id PK
+        varchar country
+        varchar area
+        varchar normalized
+    }
+
+    jobs_jobpost {
+        bigint id PK
+        varchar organization_id
+        varchar company_name
+        varchar job_title
+        integer interview_duration
+        boolean is_active
+    }
+
+    jobs_candidateinfo {
+        bigint id PK
+        varchar organization_id
+        varchar name
+        varchar email
+        jsonb parsed_data
+    }
+
+    jobs_applicationquestionnaire {
+        bigint id PK
+        varchar organization_id
+        varchar right_to_work_uk_ie
+        varchar communication_preference
+    }
+
+    jobs_voluntarydisclosure {
+        bigint id PK
+        varchar organization_id
+        varchar age_band
+        varchar ethnicity_group
+        varchar sex
+    }
+
+    jobs_application {
+        bigint id PK
+        varchar organization_id
+        bigint candidate_id FK
+        bigint job_post_id FK
+        bigint questionnaire_id FK
+        bigint voluntary_disclosure_id FK
+        float similarity_score
+        varchar status
+    }
+
+    jobs_interview {
+        bigint id PK
+        varchar organization_id
+        bigint application_id FK
+        varchar status
+        varchar retell_call_id UK
+        boolean forced
+    }
+
+    jobs_didechosession {
+        bigint id PK
+        varchar organization_id
+        bigint interview_id FK
+        varchar candidate_application_id FK
+        varchar retell_call_id
+        varchar session_id UK
+        varchar bridge_token_hash UK
+        varchar status
+    }
+
+    jobs_interviewquestion {
+        bigint id PK
+        bigint interview_id FK
+        text question_text
+        integer order
+        text answer_text
+    }
+
+    jobs_interviewinvitation {
+        bigint id PK
+        bigint interview_id FK
+        varchar token UK
+        timestamptz expires_at
+        boolean is_active
+    }
+
+    jobs_interviewtranscript {
+        bigint id PK
+        bigint interview_id FK
+        text text_version
+        jsonb json_version
+    }
+
+    jobs_interviewresult {
+        bigint id PK
+        bigint interview_id FK
+        float overall_score
+        varchar recommendation
+    }
+
+    jobs_interviewresultimage {
+        bigint id PK
+        bigint result_id FK
+        varchar image
+        timestamptz uploaded_at
+    }
+
+    jobs_plan {
+        bigint id PK
+        varchar name UK
+        integer price_cents
+        varchar billing_cycle
+        varchar status
+    }
+
+    jobs_planfeature {
+        bigint id PK
+        bigint plan_id FK
+        varchar feature_key
+        varchar feature_value
+    }
+
+    jobs_organizationsubscription {
+        bigint id PK
+        varchar organization_id
+        bigint plan_id FK
+        boolean is_active
+    }
+
+    jobs_apikey {
+        bigint id PK
+        bigint organization_id FK
+        varchar key UK
+        boolean is_active
+    }
+
+    jobs_jobopening {
+        varchar id PK
+        varchar company
+        varchar title
+        jsonb technical_skills
+        jsonb interview_questions
+        bigint created_by_id FK
+    }
+
+    jobs_candidateapplication {
         varchar id PK
         bigint candidate_id FK
         varchar job_id FK
-        varchar name
-        varchar email
-        varchar phone
-        varchar status
-        integer match_score
-        integer skills_match_score
-        integer experience_match_score
-        integer education_match_score
-        integer overall_score
-        datetime scheduled_interview_at
-        text ai_feedback
+        bigint country_id FK
+        bigint city_id FK
+        varchar retell_call_id
+        varchar did_session_id
         varchar resume_r2_key
-        varchar resume_r2_url
-        jsonb timeline
-        jsonb transcript
-        datetime created_at
+        integer match_score
+        integer overall_score
+        bigint questionnaire_id FK
+        bigint voluntary_disclosure_id FK
     }
 
-    InterviewAnswer {
+    jobs_interviewanswer {
         bigint id PK
         varchar application_id FK
         varchar question_id
-        text transcript
         varchar recording_object_key
-        varchar recording_content_type
-        bigint recording_size
         varchar upload_status
-        datetime created_at
     }
 ```
 
 ### 4.7.2 Database Architecture
-The platform combines a relational database with cloud object storage:
-1. **Primary Relational Store (PostgreSQL 16):**
-   * Manages relational integrity across users, roles, jobs, applications, and answer foreign keys.
-   * Leverages JSONB fields for unstructured audit logs (`timeline`), dynamic skills arrays (`technical_skills`), and dialogue messages (`transcript`).
-   * Enforces composite unique constraints, e.g., `unique_interview_answer_question` on `(application_id, question_id)` preventing duplicate answer corruption.
+
+The platform combines a relational PostgreSQL database with S3-compatible cloud object storage:
+1. **Primary Relational Store (PostgreSQL / Supabase):**
+   * Enforces referential integrity across all 26 active application tables (`accounts_*`, `jobs_*`, `countries`, `cities`).
+   * Uses `JSONB` columns for semi-structured AI outputs (`parsed_data`, `compatibility_analysis`, `timeline`, `transcript`, `technical_skills`, `interview_questions`, `json_version`).
+   * Stores only integration identifiers and metadata for external AI/voice/avatar services (such as `retell_call_id`, `did_session_id`, `DIDEchoSession.encrypted_echo_token`, and Cloudflare R2 object keys) without duplicating third-party infrastructure tables.
 2. **Cloud Object Store (Cloudflare R2):**
-   * Zero-egress fee S3-compatible storage bucket `ai-interview-recording`.
-   * Directly stores large binary payloads (multi-page resumes, WebM candidate video chunks, profile pictures).
-   * Generates time-bounded presigned URLs (TTL 3600 seconds) for secure viewing and downloading by authorized recruiters and candidates.
+   * Stores uploaded resumes, profile avatars, and interview answer recordings in bucket `ai-interview-recording`.
+   * Access is brokered via time-bounded presigned URLs using `resume_r2_key`, `avatar_r2_key`, and `recording_object_key`.
 
 ---
 
 ## 4.8 Database Schema Diagram & Data Dictionary
 
-### 4.8.1 Data Dictionary
+### 4.8.1 Active Database Tables Summary
 
-#### Table 4.1: `accounts_user`
-| Field Name | Data Type | Size / Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | BigInt | Primary Key, Auto | Unique user identity |
-| `email` | VarChar | 254, Unique, Not Null | Login email address |
-| `password` | VarChar | 128, Not Null | PBKDF2/SHA-256 hashed password |
-| `full_name` | VarChar | 150, Blank | Full name of the user |
-| `role` | VarChar | 20, Choices (`admin`, `recruiter`, `candidate`) | System access role |
-| `recruiter_status` | VarChar | 20, Choices (`none`, `pending`, `approved`, `rejected`) | Administrative recruiter verification |
-| `is_active` | Boolean | Default True | User account active flag |
-| `date_joined` | DateTime | Auto now add | Account creation timestamp |
+1. **Identity & Profiles (`accounts`)**: `accounts_user`, `accounts_candidateprofile`, `accounts_recruiterprofile`
+2. **Global Locations & Catalogs (`jobs`)**: `countries`, `cities`, `jobs_jobtitle`, `jobs_location`
+3. **Multi-Tenant Recruitment & Forms (`jobs`)**: `jobs_jobpost`, `jobs_candidateinfo`, `jobs_applicationquestionnaire`, `jobs_voluntarydisclosure`, `jobs_application`
+4. **Interviews, AI Voice/Avatar & Results (`jobs`)**: `jobs_interview`, `jobs_didechosession`, `jobs_interviewquestion`, `jobs_interviewinvitation`, `jobs_interviewtranscript`, `jobs_interviewresult`, `jobs_interviewresultimage`
+5. **Subscriptions & API Access (`jobs`)**: `jobs_plan`, `jobs_planfeature`, `jobs_organizationsubscription`, `jobs_apikey`
+6. **Core Candidate Portal & Recordings (`jobs`)**: `jobs_jobopening`, `jobs_candidateapplication`, `jobs_interviewanswer`
 
-#### Table 4.2: `accounts_candidateprofile`
-| Field Name | Data Type | Size / Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | BigInt | Primary Key, Auto | Profile identity |
-| `user_id` | BigInt | OneToOneField -> `accounts_user.id` | Associated candidate user |
-| `phone` | VarChar | 20, Blank | Contact telephone number |
-| `location` | VarChar | 150, Blank | City and country of residence |
-| `education` | VarChar | 200, Blank | Primary academic degree |
-| `skills` | Text | Blank | Semicolon-separated skill tags |
-| `experience` | Text | Blank | Summary of professional experience |
-| `avatar_r2_key` | VarChar | 500, Blank | Cloudflare R2 object key for avatar |
-| `avatar_url` | VarChar | 1000, Blank | Public or presigned URL for avatar |
+### 4.8.2 Complete Data Dictionary
 
-#### Table 4.3: `jobs_jobopening`
-| Field Name | Data Type | Size / Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | VarChar | 64, Primary Key (`job-xxxxxxxx`) | Unique job opening identifier |
-| `company` | VarChar | 150, Not Null | Hiring organization name |
-| `title` | VarChar | 200, Not Null | Job designation title |
-| `location` | VarChar | 150, Default "Remote" | Job location / work mode |
-| `department` | VarChar | 150, Default "Engineering" | Department name |
-| `employment_type` | VarChar | 50, Default "Full Time" | Contract type |
-| `experience` | VarChar | 100, Default "Entry Level" | Seniority requirement |
-| `interview_duration`| VarChar | 50, Default "5 minutes" | Dictates interview question count |
-| `description` | Text | Blank | Full job description text |
-| `technical_skills` | JSONB | Default `[]` | List of required technical tools |
-| `created_by_id` | BigInt | ForeignKey -> `accounts_user.id` | Recruiter who posted the job |
-| `created_at` | DateTime | Auto now add | Record creation timestamp |
+| Table Name | Field Name | Data Type | Key | Constraints | Description |
+|------------|------------|-----------|-----|-------------|-------------|
+| `accounts_user` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Unique user identifier |
+| `accounts_user` | `password` | `VARCHAR(128)` | — | NOT NULL | Salted password hash |
+| `accounts_user` | `last_login` | `TIMESTAMPTZ` | — | NULL, Blank | Last authentication timestamp |
+| `accounts_user` | `is_superuser` | `BOOLEAN` | — | NOT NULL, Default `False` | Superuser privilege flag |
+| `accounts_user` | `first_name` | `VARCHAR(150)` | — | NOT NULL, Blank | Optional inherited given name |
+| `accounts_user` | `last_name` | `VARCHAR(150)` | — | NOT NULL, Blank | Optional inherited family name |
+| `accounts_user` | `is_staff` | `BOOLEAN` | — | NOT NULL, Default `False` | Django admin access flag |
+| `accounts_user` | `is_active` | `BOOLEAN` | — | NOT NULL, Default `True` | Account active status |
+| `accounts_user` | `date_joined` | `TIMESTAMPTZ` | — | NOT NULL | Registration timestamp |
+| `accounts_user` | `email` | `VARCHAR(254)` | UNIQUE | NOT NULL, Login identifier | Unique user email address |
+| `accounts_user` | `full_name` | `VARCHAR(150)` | — | NOT NULL, Blank, Default `""` | User display full name |
+| `accounts_user` | `role` | `VARCHAR(20)` | — | NULL, Blank, Choices (`recruiter`, `candidate`, `admin`) | Assigned portal role |
+| `accounts_user` | `recruiter_status` | `VARCHAR(20)` | — | NOT NULL, Default `"none"`, Choices (`none`, `pending`, `approved`, `rejected`) | Admin approval state for recruiters |
+| `accounts_user` | `recruiter_reviewed_at` | `TIMESTAMPTZ` | — | NULL, Blank | Timestamp of recruiter review |
+| `accounts_user` | `recruiter_reviewed_by_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE SET NULL` -> `accounts_user.id` | Admin who reviewed recruiter |
+| `accounts_candidateprofile` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Candidate profile identifier |
+| `accounts_candidateprofile` | `user_id` | `BIGINT` | FK / UNIQUE | NOT NULL, OneToOne, Indexed, `ON DELETE CASCADE` -> `accounts_user.id` | Linked candidate user |
+| `accounts_candidateprofile` | `phone` | `VARCHAR(20)` | — | NOT NULL, Blank | Candidate phone number |
+| `accounts_candidateprofile` | `location` | `VARCHAR(150)` | — | NOT NULL, Blank | Candidate location text |
+| `accounts_candidateprofile` | `education` | `VARCHAR(200)` | — | NOT NULL, Blank | Candidate education summary |
+| `accounts_candidateprofile` | `skills` | `TEXT` | — | NOT NULL, Blank | Candidate skills summary |
+| `accounts_candidateprofile` | `experience` | `TEXT` | — | NOT NULL, Blank | Candidate experience summary |
+| `accounts_candidateprofile` | `avatar_r2_key` | `VARCHAR(500)` | — | NOT NULL, Blank, Default `""` | Cloudflare R2 avatar object key |
+| `accounts_candidateprofile` | `avatar_url` | `VARCHAR(1000)` | — | NOT NULL, Blank, Default `""` | Resolved avatar URL |
+| `accounts_candidateprofile` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `accounts_candidateprofile` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `accounts_recruiterprofile` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Recruiter profile identifier |
+| `accounts_recruiterprofile` | `user_id` | `BIGINT` | FK / UNIQUE | NOT NULL, OneToOne, Indexed, `ON DELETE CASCADE` -> `accounts_user.id` | Linked recruiter user |
+| `accounts_recruiterprofile` | `company_name` | `VARCHAR(200)` | — | NOT NULL, Blank | Recruiter company name |
+| `accounts_recruiterprofile` | `designation` | `VARCHAR(150)` | — | NOT NULL, Blank | Recruiter job title |
+| `accounts_recruiterprofile` | `company_website` | `VARCHAR(200)` | — | NOT NULL, Blank | Company website URL |
+| `accounts_recruiterprofile` | `contact_number` | `VARCHAR(20)` | — | NOT NULL, Blank | Recruiter phone number |
+| `accounts_recruiterprofile` | `avatar_r2_key` | `VARCHAR(500)` | — | NOT NULL, Blank, Default `""` | Cloudflare R2 avatar object key |
+| `accounts_recruiterprofile` | `avatar_url` | `VARCHAR(1000)` | — | NOT NULL, Blank, Default `""` | Resolved avatar URL |
+| `accounts_recruiterprofile` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `accounts_recruiterprofile` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `countries` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Country identifier |
+| `countries` | `name` | `VARCHAR(150)` | — | NOT NULL, Indexed | Country display name |
+| `countries` | `iso2` | `VARCHAR(2)` | UNIQUE | NOT NULL, Indexed | Two-letter ISO country code |
+| `countries` | `iso3` | `VARCHAR(3)` | — | NOT NULL, Blank, Default `""` | Three-letter ISO country code |
+| `countries` | `phone_code` | `VARCHAR(32)` | — | NOT NULL, Blank, Default `""` | International dialing code |
+| `countries` | `aliases` | `VARCHAR(255)` | — | NOT NULL, Blank, Default `""` | Search aliases (e.g., `USA`, `UK`) |
+| `cities` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | City identifier |
+| `cities` | `name` | `VARCHAR(150)` | — | NOT NULL, Indexed, Composite index `(country_id, name)` | City name |
+| `cities` | `country_id` | `BIGINT` | FK | NOT NULL, Indexed, `ON DELETE CASCADE` -> `countries.id` | Parent country |
+| `cities` | `state` | `VARCHAR(150)` | — | NOT NULL, Blank, Default `""` | State or province name |
+| `cities` | `latitude` | `NUMERIC(10,7)` | — | NULL, Blank | Geographic latitude |
+| `cities` | `longitude` | `NUMERIC(10,7)` | — | NULL, Blank | Geographic longitude |
+| `jobs_jobtitle` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Job title catalog ID |
+| `jobs_jobtitle` | `title` | `VARCHAR(120)` | UNIQUE | NOT NULL | Standardized job title |
+| `jobs_jobtitle` | `department` | `VARCHAR(50)` | — | NOT NULL, Indexed | Functional department |
+| `jobs_jobtitle` | `seniority` | `VARCHAR(10)` | — | NOT NULL, Blank, Indexed, Default `""`, Choices (`junior`, `mid`, `senior`, `""`) | Seniority tag |
+| `jobs_jobtitle` | `normalized` | `VARCHAR(120)` | — | NOT NULL, Indexed, Non-editable | Normalized search string |
+| `jobs_location` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Legacy location catalog ID |
+| `jobs_location` | `country` | `VARCHAR(80)` | — | NOT NULL, Indexed, Unique with `area` | Country name |
+| `jobs_location` | `area` | `VARCHAR(140)` | — | NOT NULL, Unique with `country` | Area or city name |
+| `jobs_location` | `normalized` | `VARCHAR(160)` | — | NOT NULL, Indexed, Non-editable | Normalized search string |
+| `jobs_jobpost` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Multi-tenant job post ID |
+| `jobs_jobpost` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_jobpost` | `company_name` | `VARCHAR(255)` | — | NOT NULL | Hiring company name |
+| `jobs_jobpost` | `job_title` | `VARCHAR(255)` | — | NOT NULL | Job title |
+| `jobs_jobpost` | `department` | `VARCHAR(255)` | — | NULL, Blank | Department name |
+| `jobs_jobpost` | `location` | `VARCHAR(255)` | — | NOT NULL | Job location |
+| `jobs_jobpost` | `interview_duration` | `INTEGER` | — | NOT NULL, >= 0, Default `30` | Interview duration in minutes |
+| `jobs_jobpost` | `jd_type` | `VARCHAR(20)` | — | NOT NULL, Default `"basic"`, Choices (`basic`, `intermediate`, `advanced`) | Job description tier |
+| `jobs_jobpost` | `employment_type` | `VARCHAR(50)` | — | NOT NULL, Choices (`full_time`, `part_time`, `contract`, `internship`, `temporary`) | Employment type |
+| `jobs_jobpost` | `work_mode` | `VARCHAR(50)` | — | NOT NULL, Choices (`remote`, `on_site`, `hybrid`) | Workplace arrangement |
+| `jobs_jobpost` | `experience_level` | `VARCHAR(50)` | — | NOT NULL, Choices (`fresher`, `entry_level`, `mid_level`, `senior_level`) | Required experience band |
+| `jobs_jobpost` | `basic_requirements` | `TEXT` | — | NOT NULL, Blank, Default `""` | Base qualification text |
+| `jobs_jobpost` | `recruiter_questions` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Custom recruiter questions |
+| `jobs_jobpost` | `generated_description` | `TEXT` | — | NULL, Blank | AI or manual job description |
+| `jobs_jobpost` | `description_source` | `VARCHAR(10)` | — | NOT NULL, Default `"ai"`, Choices (`ai`, `manual`) | Origin of job description |
+| `jobs_jobpost` | `description_version` | `INTEGER` | — | NOT NULL, >= 0, Default `0` | Description revision counter |
+| `jobs_jobpost` | `extracted_requirements` | `JSONB` | — | NULL, Blank | Parsed structured requirements |
+| `jobs_jobpost` | `expiry_date` | `DATE` | — | NULL, Blank | Job closing date (UTC) |
+| `jobs_jobpost` | `is_active` | `BOOLEAN` | — | NOT NULL, Default `True` | Active listing flag |
+| `jobs_jobpost` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_jobpost` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_candidateinfo` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Multi-tenant candidate ID |
+| `jobs_candidateinfo` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_candidateinfo` | `name` | `VARCHAR(255)` | — | NOT NULL | Candidate full name |
+| `jobs_candidateinfo` | `email` | `VARCHAR(254)` | — | NOT NULL, Unique per `organization_id` (`uniq_candidate_email_per_org`) | Candidate email |
+| `jobs_candidateinfo` | `phone` | `VARCHAR(20)` | — | NULL, Blank | Contact phone number |
+| `jobs_candidateinfo` | `location` | `VARCHAR(255)` | — | NULL, Blank | Candidate location |
+| `jobs_candidateinfo` | `interview_conducted_language` | `VARCHAR(50)` | — | NOT NULL, Default `"english"`, Choices (`english`) | Preferred interview language |
+| `jobs_candidateinfo` | `resume` | `VARCHAR(100)` (`FileField`) | — | NULL, Blank, Extensions (`pdf`, `doc`, `docx`, `jpg`, `jpeg`, `png`) | Uploaded resume file path |
+| `jobs_candidateinfo` | `resume_text` | `TEXT` | — | NULL, Blank | Extracted plain resume text |
+| `jobs_candidateinfo` | `parsed_data` | `JSONB` | — | NULL, Blank | Structured AI-parsed resume JSON |
+| `jobs_candidateinfo` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_candidateinfo` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_applicationquestionnaire` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Questionnaire record ID |
+| `jobs_applicationquestionnaire` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_applicationquestionnaire` | `right_to_work_uk_ie` | `VARCHAR(100)` | — | NULL, Blank, Choices (4 right-to-work options) | UK/Ireland work eligibility answer |
+| `jobs_applicationquestionnaire` | `communication_preference` | `VARCHAR(100)` | — | NULL, Blank, Choices (`email_only`, `email_sms_whatsapp`, `email_sms`, `email_whatsapp`) | Preferred contact channel |
+| `jobs_applicationquestionnaire` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_applicationquestionnaire` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_voluntarydisclosure` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Diversity disclosure record ID |
+| `jobs_voluntarydisclosure` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_voluntarydisclosure` | `age_band` | `VARCHAR(32)` | — | NULL, Blank, Choices (8 age bands) | Age bracket response |
+| `jobs_voluntarydisclosure` | `disability` | `VARCHAR(32)` | — | NULL, Blank, Choices (`yes`, `no`, `pnts`) | Disability disclosure |
+| `jobs_voluntarydisclosure` | `ethnicity_group` | `VARCHAR(32)` | — | NULL, Blank, Choices (6 ethnicity groups) | Primary ethnicity group |
+| `jobs_voluntarydisclosure` | `ethnicity_detail` | `VARCHAR(40)` | — | NULL, Blank | Sub-group ethnicity detail |
+| `jobs_voluntarydisclosure` | `ethnicity_self_description` | `VARCHAR(200)` | — | NULL, Blank | Free-text ethnicity description |
+| `jobs_voluntarydisclosure` | `religion_or_belief` | `VARCHAR(32)` | — | NULL, Blank, Choices (9 belief options) | Religion or belief selection |
+| `jobs_voluntarydisclosure` | `religion_self_description` | `VARCHAR(150)` | — | NULL, Blank | Free-text religion description |
+| `jobs_voluntarydisclosure` | `sex` | `VARCHAR(30)` | — | NULL, Blank, Choices (`female`, `male`, `self_desc`, `pnts`) | Sex selection |
+| `jobs_voluntarydisclosure` | `sex_self_description` | `VARCHAR(80)` | — | NULL, Blank | Free-text sex description |
+| `jobs_voluntarydisclosure` | `gender_same_as_sex_at_birth` | `VARCHAR(32)` | — | NULL, Blank, Choices (`yes`, `no`, `pnts`) | Gender identity alignment |
+| `jobs_voluntarydisclosure` | `sexual_orientation` | `VARCHAR(32)` | — | NULL, Blank, Choices (9 orientation options) | Sexual orientation selection |
+| `jobs_voluntarydisclosure` | `sexual_orientation_self_description` | `VARCHAR(120)` | — | NULL, Blank | Free-text orientation description |
+| `jobs_voluntarydisclosure` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_voluntarydisclosure` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_application` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Multi-tenant application ID |
+| `jobs_application` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_application` | `candidate_id` | `BIGINT` | FK | NOT NULL, Indexed, Unique with `job_post_id`, `ON DELETE CASCADE` -> `jobs_candidateinfo.id` | Applicant record |
+| `jobs_application` | `job_post_id` | `BIGINT` | FK | NOT NULL, Indexed, Unique with `candidate_id`, `ON DELETE CASCADE` -> `jobs_jobpost.id` | Target job post |
+| `jobs_application` | `questionnaire_id` | `BIGINT` | FK / UNIQUE | NULL, Blank, OneToOne, Indexed, `ON DELETE SET NULL` -> `jobs_applicationquestionnaire.id` | Linked questionnaire |
+| `jobs_application` | `voluntary_disclosure_id` | `BIGINT` | FK / UNIQUE | NULL, Blank, OneToOne, Indexed, `ON DELETE SET NULL` -> `jobs_voluntarydisclosure.id` | Linked diversity disclosure |
+| `jobs_application` | `compatibility_analysis` | `JSONB` | — | NULL, Blank | AI compatibility breakdown JSON |
+| `jobs_application` | `similarity_score` | `DOUBLE PRECISION` | — | NULL, Blank | Numeric resume match score |
+| `jobs_application` | `recommendation` | `VARCHAR(50)` | — | NULL, Blank, Choices (`strongly_recommended`, `recommended`, `conditional`, `not_recommended`) | AI screening recommendation |
+| `jobs_application` | `status` | `VARCHAR(50)` | — | NOT NULL, Default `"pending"`, Choices (`pending`, `under_review`, `interview_scheduled`, `selected`, `rejected`) | Application workflow status |
+| `jobs_application` | `applied_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Submission timestamp |
+| `jobs_application` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_interview` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Interview session identifier |
+| `jobs_interview` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_interview` | `application_id` | `BIGINT` | FK / UNIQUE | NULL, Blank, OneToOne, Indexed, `ON DELETE CASCADE` -> `jobs_application.id` | Linked org application |
+| `jobs_interview` | `status` | `VARCHAR(20)` | — | NOT NULL, Indexed, Default `"scheduled"`, Choices (`scheduled`, `in_progress`, `completed`, `cancelled`, `timeout`) | Interview lifecycle state |
+| `jobs_interview` | `scheduled_start` | `TIMESTAMPTZ` | — | NULL, Blank | Scheduled window start |
+| `jobs_interview` | `scheduled_end` | `TIMESTAMPTZ` | — | NULL, Blank | Scheduled window end |
+| `jobs_interview` | `timezone_name` | `VARCHAR(64)` | — | NULL, Blank | Candidate/session timezone |
+| `jobs_interview` | `conducted_language` | `VARCHAR(64)` | — | NULL, Blank | Interview language |
+| `jobs_interview` | `start_time` | `TIMESTAMPTZ` | — | NULL, Blank | Actual start timestamp |
+| `jobs_interview` | `end_time` | `TIMESTAMPTZ` | — | NULL, Blank | Actual completion timestamp |
+| `jobs_interview` | `current_question_index` | `INTEGER` | — | NOT NULL, >= 0, Default `0` | Current question pointer |
+| `jobs_interview` | `retell_call_id` | `VARCHAR(64)` | UNIQUE | NULL, Blank | External Retell AI call ID |
+| `jobs_interview` | `forced` | `BOOLEAN` | — | NOT NULL, Default `False` | Recruiter override eligibility flag |
+| `jobs_interview` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interview` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_didechosession` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | D-ID Echo session record ID |
+| `jobs_didechosession` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Default `"default_org"` | Clerk organization identifier |
+| `jobs_didechosession` | `interview_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE CASCADE` -> `jobs_interview.id` | Linked multi-tenant interview |
+| `jobs_didechosession` | `candidate_application_id` | `VARCHAR(64)` | FK | NULL, Blank, Indexed, `ON DELETE CASCADE` -> `jobs_candidateapplication.id` | Linked candidate application |
+| `jobs_didechosession` | `retell_call_id` | `VARCHAR(128)` | — | NOT NULL, Blank, Default `""` | Associated Retell AI call ID |
+| `jobs_didechosession` | `session_id` | `VARCHAR(128)` | UNIQUE | NOT NULL, Indexed | D-ID Echo session identifier |
+| `jobs_didechosession` | `session_url` | `VARCHAR(1000)` | — | NOT NULL | D-ID LiveKit room URL |
+| `jobs_didechosession` | `encrypted_echo_token` | `TEXT` | — | NOT NULL | Fernet-encrypted D-ID echo token |
+| `jobs_didechosession` | `bridge_token_hash` | `VARCHAR(64)` | UNIQUE | NOT NULL, Indexed | SHA-256 hash of WebSocket bridge token |
+| `jobs_didechosession` | `status` | `VARCHAR(32)` | — | NOT NULL, Default `"created"` | Session lifecycle status |
+| `jobs_didechosession` | `expires_at` | `TIMESTAMPTZ` | — | NOT NULL | Session expiration timestamp |
+| `jobs_didechosession` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewquestion` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Interview question ID |
+| `jobs_interviewquestion` | `interview_id` | `BIGINT` | FK | NOT NULL, Indexed, Unique with `order`, `ON DELETE CASCADE` -> `jobs_interview.id` | Parent interview |
+| `jobs_interviewquestion` | `question_text` | `TEXT` | — | NOT NULL | Question prompt text |
+| `jobs_interviewquestion` | `order` | `INTEGER` | — | NOT NULL, >= 0, Unique with `interview_id` | Zero-based display sequence |
+| `jobs_interviewquestion` | `answer_text` | `TEXT` | — | NULL, Blank | Candidate response text |
+| `jobs_interviewquestion` | `answered_at` | `TIMESTAMPTZ` | — | NULL, Blank | Timestamp when answered |
+| `jobs_interviewquestion` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewinvitation` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Invitation record ID |
+| `jobs_interviewinvitation` | `interview_id` | `BIGINT` | FK | NOT NULL, Indexed, `ON DELETE CASCADE` -> `jobs_interview.id` | Target interview |
+| `jobs_interviewinvitation` | `token` | `VARCHAR(150)` | UNIQUE | NOT NULL, Indexed | One-time invitation token |
+| `jobs_interviewinvitation` | `expires_at` | `TIMESTAMPTZ` | — | NOT NULL | Token expiration timestamp |
+| `jobs_interviewinvitation` | `used_at` | `TIMESTAMPTZ` | — | NULL, Blank | Timestamp when redeemed |
+| `jobs_interviewinvitation` | `is_active` | `BOOLEAN` | — | NOT NULL, Default `True` | Active token flag |
+| `jobs_interviewinvitation` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewtranscript` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Transcript record ID |
+| `jobs_interviewtranscript` | `interview_id` | `BIGINT` | FK / UNIQUE | NOT NULL, OneToOne, Indexed, `ON DELETE CASCADE` -> `jobs_interview.id` | Parent interview |
+| `jobs_interviewtranscript` | `text_version` | `TEXT` | — | NOT NULL, Blank, Default `""` | Plain-text interview transcript |
+| `jobs_interviewtranscript` | `json_version` | `JSONB` | — | NOT NULL, Blank, Default `{}` | Structured turn-by-turn transcript |
+| `jobs_interviewtranscript` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewresult` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Evaluation result ID |
+| `jobs_interviewresult` | `interview_id` | `BIGINT` | FK / UNIQUE | NOT NULL, OneToOne, Indexed, `ON DELETE CASCADE` -> `jobs_interview.id` | Parent interview |
+| `jobs_interviewresult` | `overall_score` | `DOUBLE PRECISION` | — | NOT NULL, Default `0.0` | Final interview score |
+| `jobs_interviewresult` | `recommendation` | `VARCHAR(64)` | — | NOT NULL, Default `"conditional"`, Choices (`strongly_recommended`, `recommended`, `conditional`, `not_recommended`) | Hiring recommendation tier |
+| `jobs_interviewresult` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewresultimage` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Result snapshot image ID |
+| `jobs_interviewresultimage` | `result_id` | `BIGINT` | FK | NOT NULL, Indexed, `ON DELETE CASCADE` -> `jobs_interviewresult.id` | Linked interview result |
+| `jobs_interviewresultimage` | `image` | `VARCHAR(100)` (`FileField`) | — | NOT NULL, Extensions (`jpg`, `jpeg`, `png`, `webp`) | Stored snapshot image path |
+| `jobs_interviewresultimage` | `uploaded_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Upload timestamp |
+| `jobs_plan` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Subscription plan ID |
+| `jobs_plan` | `name` | `VARCHAR(100)` | UNIQUE | NOT NULL | Plan name (Free, Basic, Standard, Unlimited) |
+| `jobs_plan` | `price_cents` | `INTEGER` | — | NOT NULL, >= 0, Default `0` | Price in minor currency units |
+| `jobs_plan` | `billing_cycle` | `VARCHAR(50)` | — | NOT NULL, Default `"monthly"`, Choices (`monthly`, `yearly`) | Billing interval |
+| `jobs_plan` | `status` | `VARCHAR(50)` | — | NOT NULL, Default `"active"`, Choices (`active`, `deprecated`) | Plan availability status |
+| `jobs_plan` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_planfeature` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Plan feature row ID |
+| `jobs_planfeature` | `plan_id` | `BIGINT` | FK | NOT NULL, Indexed, Unique with `feature_key`, `ON DELETE CASCADE` -> `jobs_plan.id` | Parent subscription plan |
+| `jobs_planfeature` | `feature_key` | `VARCHAR(100)` | — | NOT NULL, Unique with `plan_id` | Feature entitlement key |
+| `jobs_planfeature` | `feature_value` | `VARCHAR(255)` | — | NOT NULL | Feature quota or flag value |
+| `jobs_organizationsubscription` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Subscription assignment ID |
+| `jobs_organizationsubscription` | `organization_id` | `VARCHAR(64)` | — | NOT NULL, Indexed, Partial unique (`is_active=True`), Default `"default_org"` | Clerk organization identifier |
+| `jobs_organizationsubscription` | `plan_id` | `BIGINT` | FK | NOT NULL, Indexed, `ON DELETE PROTECT` -> `jobs_plan.id` | Subscribed plan |
+| `jobs_organizationsubscription` | `start_date` | `TIMESTAMPTZ` | — | NOT NULL, Default `timezone.now` | Subscription start timestamp |
+| `jobs_organizationsubscription` | `end_date` | `TIMESTAMPTZ` | — | NULL, Blank | Subscription end timestamp |
+| `jobs_organizationsubscription` | `is_active` | `BOOLEAN` | — | NOT NULL, Default `True` | Active subscription flag |
+| `jobs_organizationsubscription` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_apikey` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | API key record ID |
+| `jobs_apikey` | `organization_id` | `BIGINT` | FK / UNIQUE | NOT NULL, OneToOne, Indexed, `ON DELETE CASCADE` -> `jobs_organizationsubscription.id` | Owning organization subscription |
+| `jobs_apikey` | `key` | `VARCHAR(255)` | UNIQUE | NOT NULL, Non-editable (`sk_live_...`) | Generated API secret key |
+| `jobs_apikey` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_apikey` | `is_active` | `BOOLEAN` | — | NOT NULL, Default `True` | Active key flag |
+| `jobs_apikey` | `expires_at` | `TIMESTAMPTZ` | — | NULL, Blank | Optional expiration timestamp |
+| `jobs_jobopening` | `id` | `VARCHAR(64)` | PK | NOT NULL, Default `job-<8 hex>` | Job opening identifier |
+| `jobs_jobopening` | `company` | `VARCHAR(150)` | — | NOT NULL, Default `"BRDigitech"` | Hiring company name |
+| `jobs_jobopening` | `company_logo_bg` | `VARCHAR(50)` | — | NOT NULL, Default `"bg-indigo-600"` | UI badge color class |
+| `jobs_jobopening` | `title` | `VARCHAR(200)` | — | NOT NULL | Job title |
+| `jobs_jobopening` | `location` | `VARCHAR(150)` | — | NOT NULL, Default `"Remote"` | Job location |
+| `jobs_jobopening` | `department` | `VARCHAR(150)` | — | NOT NULL, Default `"Engineering"` | Department name |
+| `jobs_jobopening` | `employment_type` | `VARCHAR(50)` | — | NOT NULL, Default `"Full Time"` | Employment type |
+| `jobs_jobopening` | `work_mode` | `VARCHAR(50)` | — | NOT NULL, Default `"Remote"` | Work arrangement |
+| `jobs_jobopening` | `experience` | `VARCHAR(100)` | — | NOT NULL, Default `"Entry Level"` | Experience level |
+| `jobs_jobopening` | `salary_range` | `VARCHAR(100)` | — | NOT NULL, Blank, Default `""` | Salary band text |
+| `jobs_jobopening` | `posted_date` | `VARCHAR(50)` | — | NOT NULL, Blank | Formatted posting date |
+| `jobs_jobopening` | `expiry_status` | `VARCHAR(50)` | — | NOT NULL, Default `"Active"` | Listing status (`Active`/`Closed`) |
+| `jobs_jobopening` | `expiry_date` | `VARCHAR(50)` | — | NOT NULL, Blank | Formatted closing date |
+| `jobs_jobopening` | `interview_duration` | `VARCHAR(50)` | — | NOT NULL, Default `"20 Mins"` | Target interview duration |
+| `jobs_jobopening` | `id_type` | `VARCHAR(100)` | — | NOT NULL, Default `"Passport / National ID"` | Required ID verification type |
+| `jobs_jobopening` | `description` | `TEXT` | — | NOT NULL, Blank | Full job description |
+| `jobs_jobopening` | `responsibilities` | `JSONB` | — | NOT NULL, Blank, Default `[]` | List of job responsibilities |
+| `jobs_jobopening` | `required_qualifications` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Required qualifications list |
+| `jobs_jobopening` | `technical_skills` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Required technical skills list |
+| `jobs_jobopening` | `interview_questions` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Recruiter interview questions |
+| `jobs_jobopening` | `preferred_qualifications` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Preferred qualifications list |
+| `jobs_jobopening` | `benefits` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Job benefits list |
+| `jobs_jobopening` | `created_by_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE SET NULL` -> `accounts_user.id` | Creator recruiter account |
+| `jobs_jobopening` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_candidateapplication` | `id` | `VARCHAR(64)` | PK | NOT NULL, Default `cand-<8 hex>` | Candidate application ID |
+| `jobs_candidateapplication` | `candidate_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE SET NULL` -> `accounts_user.id` | Applicant user account |
+| `jobs_candidateapplication` | `job_id` | `VARCHAR(64)` | FK | NOT NULL, Indexed, `ON DELETE CASCADE` -> `jobs_jobopening.id` | Target job opening |
+| `jobs_candidateapplication` | `name` | `VARCHAR(150)` | — | NOT NULL | Candidate full name |
+| `jobs_candidateapplication` | `email` | `VARCHAR(254)` | — | NOT NULL | Candidate email address |
+| `jobs_candidateapplication` | `phone` | `VARCHAR(50)` | — | NOT NULL, Blank | Candidate phone number |
+| `jobs_candidateapplication` | `location` | `VARCHAR(150)` | — | NOT NULL, Blank | Formatted `"City, Country"` string |
+| `jobs_candidateapplication` | `country_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE SET NULL` -> `countries.id` | Selected country |
+| `jobs_candidateapplication` | `city_id` | `BIGINT` | FK | NULL, Blank, Indexed, `ON DELETE SET NULL` -> `cities.id` | Selected city |
+| `jobs_candidateapplication` | `experience` | `VARCHAR(100)` | — | NOT NULL, Blank | Experience level summary |
+| `jobs_candidateapplication` | `experience_title` | `VARCHAR(255)` | — | NOT NULL, Blank, Default `""` | Extracted recent job title |
+| `jobs_candidateapplication` | `experience_desc` | `TEXT` | — | NOT NULL, Blank, Default `""` | Extracted experience summary |
+| `jobs_candidateapplication` | `education` | `VARCHAR(255)` | — | NOT NULL, Blank, Default `""` | Extracted degree title |
+| `jobs_candidateapplication` | `education_institute` | `VARCHAR(255)` | — | NOT NULL, Blank, Default `""` | Extracted university/institute |
+| `jobs_candidateapplication` | `career_level` | `VARCHAR(100)` | — | NOT NULL, Default `"Entry Level"` | Career seniority tier |
+| `jobs_candidateapplication` | `interview_language` | `VARCHAR(50)` | — | NOT NULL, Default `"English"` | Selected interview language |
+| `jobs_candidateapplication` | `applied_date` | `VARCHAR(50)` | — | NOT NULL, Blank | Formatted submission date |
+| `jobs_candidateapplication` | `resume_file_name` | `VARCHAR(255)` | — | NOT NULL, Default `"Resume.pdf"` | Original resume filename |
+| `jobs_candidateapplication` | `resume_file` | `VARCHAR(100)` (`FileField`) | — | NULL, Blank | Local/storage resume path |
+| `jobs_candidateapplication` | `resume_r2_key` | `VARCHAR(500)` | — | NOT NULL, Blank, Default `""` | Cloudflare R2 resume key |
+| `jobs_candidateapplication` | `resume_r2_url` | `VARCHAR(1000)` | — | NOT NULL, Blank, Default `""` | Presigned/stored R2 URL |
+| `jobs_candidateapplication` | `match_score` | `INTEGER` | — | NOT NULL, Default `0` | Overall Gemini ATS match score |
+| `jobs_candidateapplication` | `skills_match_score` | `INTEGER` | — | NOT NULL, Default `0` | Gemini ATS skills score |
+| `jobs_candidateapplication` | `experience_match_score` | `INTEGER` | — | NOT NULL, Default `0` | Gemini ATS experience score |
+| `jobs_candidateapplication` | `education_match_score` | `INTEGER` | — | NOT NULL, Default `0` | Gemini ATS education score |
+| `jobs_candidateapplication` | `recommendation` | `VARCHAR(50)` | — | NOT NULL, Default `"Not Recommended"` | Hiring recommendation tier |
+| `jobs_candidateapplication` | `eligibility` | `VARCHAR(50)` | — | NOT NULL, Default `"Not Eligible"` | Interview eligibility status |
+| `jobs_candidateapplication` | `status` | `VARCHAR(50)` | — | NOT NULL, Default `"Application Submitted"` | Pipeline stage |
+| `jobs_candidateapplication` | `overall_score` | `INTEGER` | — | NOT NULL, Default `0` | Final evaluated interview score |
+| `jobs_candidateapplication` | `scheduled_interview_at` | `TIMESTAMPTZ` | — | NULL, Blank | Scheduled interview timestamp |
+| `jobs_candidateapplication` | `interview_started_at` | `TIMESTAMPTZ` | — | NULL, Blank | Live interview start time |
+| `jobs_candidateapplication` | `interview_ended_at` | `TIMESTAMPTZ` | — | NULL, Blank | Live interview end time |
+| `jobs_candidateapplication` | `retell_call_id` | `VARCHAR(128)` | — | NOT NULL, Blank, Indexed, Default `""` | Retell AI Web Call ID |
+| `jobs_candidateapplication` | `did_session_id` | `VARCHAR(128)` | — | NOT NULL, Blank, Default `""` | D-ID Echo session ID |
+| `jobs_candidateapplication` | `retell_recording_url` | `VARCHAR(1000)` | — | NOT NULL, Blank, Default `""` | Retell AI call recording URL |
+| `jobs_candidateapplication` | `recruiter_approved_interview` | `BOOLEAN` | — | NOT NULL, Default `False` | Recruiter interview approval flag |
+| `jobs_candidateapplication` | `ai_feedback` | `TEXT` | — | NOT NULL, Blank, Default `""` | Post-interview Gemini feedback |
+| `jobs_candidateapplication` | `skills_matched` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Matched required skills |
+| `jobs_candidateapplication` | `skills_missing` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Missing required skills |
+| `jobs_candidateapplication` | `parsed_data` | `JSONB` | — | NOT NULL, Blank, Default `{}` | Structured resume profile |
+| `jobs_candidateapplication` | `interview_questions` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Generated/assigned interview questions |
+| `jobs_candidateapplication` | `education_analysis` | `TEXT` | — | NOT NULL, Blank | Education alignment rationale |
+| `jobs_candidateapplication` | `skill_analysis_text` | `TEXT` | — | NOT NULL, Blank | Skills alignment rationale |
+| `jobs_candidateapplication` | `timeline` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Milestone audit timeline |
+| `jobs_candidateapplication` | `screenshots` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Captured session snapshot refs |
+| `jobs_candidateapplication` | `transcript` | `JSONB` | — | NOT NULL, Blank, Default `[]` | Full interview dialogue history |
+| `jobs_candidateapplication` | `questionnaire_id` | `BIGINT` | FK / UNIQUE | NULL, Blank, OneToOne, Indexed, `ON DELETE SET NULL` -> `jobs_applicationquestionnaire.id` | Linked questionnaire |
+| `jobs_candidateapplication` | `voluntary_disclosure_id` | `BIGINT` | FK / UNIQUE | NULL, Blank, OneToOne, Indexed, `ON DELETE SET NULL` -> `jobs_voluntarydisclosure.id` | Linked diversity disclosure |
+| `jobs_candidateapplication` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Submission timestamp |
+| `jobs_candidateapplication` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
+| `jobs_interviewanswer` | `id` | `BIGINT` (`BigAutoField`) | PK | NOT NULL, Auto-increment | Interview answer row ID |
+| `jobs_interviewanswer` | `application_id` | `VARCHAR(64)` | FK | NOT NULL, Indexed, Unique with `question_id`, `ON DELETE CASCADE` -> `jobs_candidateapplication.id` | Linked candidate application |
+| `jobs_interviewanswer` | `question_id` | `VARCHAR(150)` | — | NOT NULL, Unique with `application_id` | Question identifier |
+| `jobs_interviewanswer` | `transcript` | `TEXT` | — | NOT NULL, Blank | Transcribed spoken answer |
+| `jobs_interviewanswer` | `recording_object_key` | `VARCHAR(500)` | — | NOT NULL, Blank | Cloudflare R2 recording key |
+| `jobs_interviewanswer` | `recording_content_type` | `VARCHAR(100)` | — | NOT NULL, Blank | Recording MIME content type |
+| `jobs_interviewanswer` | `recording_size` | `BIGINT` | — | NULL, Blank, >= 0 | Recording byte size |
+| `jobs_interviewanswer` | `upload_status` | `VARCHAR(20)` | — | NOT NULL, Default `"pending"`, Choices (`pending`, `uploaded`, `failed`) | R2 upload verification state |
+| `jobs_interviewanswer` | `created_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now_add` | Creation timestamp |
+| `jobs_interviewanswer` | `updated_at` | `TIMESTAMPTZ` | — | NOT NULL, `auto_now` | Last update timestamp |
 
-#### Table 4.4: `jobs_candidateapplication`
-| Field Name | Data Type | Size / Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | VarChar | 64, Primary Key (`cand-xxxxxxxx`) | Unique application reference |
-| `job_id` | VarChar | 64, ForeignKey -> `jobs_jobopening.id` | Target job requisition |
-| `candidate_id` | BigInt | ForeignKey -> `accounts_user.id` | Applicant user |
-| `name` | VarChar | 150, Not Null | Candidate full name |
-| `email` | VarChar | 254, Not Null | Candidate email |
-| `status` | VarChar | 50, Default "Application Submitted" | Current recruitment stage |
-| `match_score` | Integer | Range: 0–100, Default 75 | Gemini ATS Overall Compatibility Score |
-| `skills_match_score`| Integer | Range: 0–100, Default 80 | Gemini ATS Skills Alignment Score |
-| `experience_match_score`| Integer | Range: 0–100, Default 60 | Gemini ATS Work Experience Score |
-| `education_match_score`| Integer | Range: 0–100, Default 100 | Gemini ATS Education Qualification Score |
-| `overall_score` | Integer | Range: 0–100, Default 0 | Evaluated interview performance score |
-| `scheduled_interview_at`| DateTime | Nullable | Scheduled interview date and time |
-| `ai_feedback` | Text | Blank | Sophia Vance evaluation summary |
-| `resume_r2_key` | VarChar | 500, Blank | Cloudflare R2 object path for resume |
-| `resume_r2_url` | VarChar | 1000, Blank | Direct URL for resume download |
-| `timeline` | JSONB | Default `[]` | Array of milestone audit events |
-| `transcript` | JSONB | Default `[]` | Real-time chat dialogue history |
-| `created_at` | DateTime | Auto now add | Submission timestamp |
+### 4.8.3 PostgreSQL Schema Definitions (DDL Reference)
 
-#### Table 4.5: `jobs_interviewanswer`
-| Field Name | Data Type | Size / Constraint | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | BigInt | Primary Key, Auto | Answer record identity |
-| `application_id` | VarChar | 64, ForeignKey -> `jobs_candidateapplication.id` | Linked candidate application |
-| `question_id` | VarChar | 150, Not Null | Question identity string |
-| `transcript` | Text | Blank | Speech-to-text response string |
-| `recording_object_key`| VarChar | 500, Blank | Cloudflare R2 key for video chunk |
-| `recording_size` | BigInt | Nullable | Recording chunk size in bytes |
-| `upload_status` | VarChar | 20, Choices (`pending`, `uploaded`, `failed`) | Cloudflare R2 verification status |
-| `created_at` | DateTime | Auto now add | Upload timestamp |
+The following PostgreSQL DDL mirrors the active Django models and migrations (`JSONField` maps to `JSONB`, `AutoField`/`BigAutoField` to `BIGINT GENERATED BY DEFAULT AS IDENTITY`, and `DateTimeField` to `TIMESTAMPTZ`):
+
+```sql
+CREATE TABLE countries (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    iso2 VARCHAR(2) NOT NULL UNIQUE,
+    iso3 VARCHAR(3) NOT NULL DEFAULT '',
+    phone_code VARCHAR(32) NOT NULL DEFAULT '',
+    aliases VARCHAR(255) NOT NULL DEFAULT ''
+);
+CREATE INDEX countries_name_idx ON countries (name);
+
+CREATE TABLE cities (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    country_id BIGINT NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+    state VARCHAR(150) NOT NULL DEFAULT '',
+    latitude NUMERIC(10,7),
+    longitude NUMERIC(10,7),
+    CONSTRAINT uniq_city_country_name_state UNIQUE (country_id, name, state)
+);
+CREATE INDEX cities_country_name_idx ON cities (country_id, name);
+
+CREATE TABLE accounts_user (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    password VARCHAR(128) NOT NULL,
+    last_login TIMESTAMPTZ,
+    is_superuser BOOLEAN NOT NULL DEFAULT FALSE,
+    first_name VARCHAR(150) NOT NULL DEFAULT '',
+    last_name VARCHAR(150) NOT NULL DEFAULT '',
+    is_staff BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    date_joined TIMESTAMPTZ NOT NULL,
+    email VARCHAR(254) NOT NULL UNIQUE,
+    full_name VARCHAR(150) NOT NULL DEFAULT '',
+    role VARCHAR(20),
+    recruiter_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    recruiter_reviewed_at TIMESTAMPTZ,
+    recruiter_reviewed_by_id BIGINT REFERENCES accounts_user(id) ON DELETE SET NULL
+);
+
+CREATE TABLE accounts_candidateprofile (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL UNIQUE REFERENCES accounts_user(id) ON DELETE CASCADE,
+    phone VARCHAR(20) NOT NULL DEFAULT '',
+    location VARCHAR(150) NOT NULL DEFAULT '',
+    education VARCHAR(200) NOT NULL DEFAULT '',
+    skills TEXT NOT NULL DEFAULT '',
+    experience TEXT NOT NULL DEFAULT '',
+    avatar_r2_key VARCHAR(500) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(1000) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE accounts_recruiterprofile (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    user_id BIGINT NOT NULL UNIQUE REFERENCES accounts_user(id) ON DELETE CASCADE,
+    company_name VARCHAR(200) NOT NULL DEFAULT '',
+    designation VARCHAR(150) NOT NULL DEFAULT '',
+    company_website VARCHAR(200) NOT NULL DEFAULT '',
+    contact_number VARCHAR(20) NOT NULL DEFAULT '',
+    avatar_r2_key VARCHAR(500) NOT NULL DEFAULT '',
+    avatar_url VARCHAR(1000) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_plan (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name VARCHAR(100) NOT NULL UNIQUE,
+    price_cents INTEGER NOT NULL DEFAULT 0 CHECK (price_cents >= 0),
+    billing_cycle VARCHAR(50) NOT NULL DEFAULT 'monthly',
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_planfeature (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    plan_id BIGINT NOT NULL REFERENCES jobs_plan(id) ON DELETE CASCADE,
+    feature_key VARCHAR(100) NOT NULL,
+    feature_value VARCHAR(255) NOT NULL,
+    UNIQUE (plan_id, feature_key)
+);
+
+CREATE TABLE jobs_organizationsubscription (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    plan_id BIGINT NOT NULL REFERENCES jobs_plan(id) ON DELETE PROTECT,
+    start_date TIMESTAMPTZ NOT NULL,
+    end_date TIMESTAMPTZ,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL
+);
+CREATE UNIQUE INDEX uniq_active_subscription_per_org ON jobs_organizationsubscription (organization_id) WHERE is_active = TRUE;
+
+CREATE TABLE jobs_apikey (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id BIGINT NOT NULL UNIQUE REFERENCES jobs_organizationsubscription(id) ON DELETE CASCADE,
+    key VARCHAR(255) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    expires_at TIMESTAMPTZ
+);
+
+CREATE TABLE jobs_jobpost (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    company_name VARCHAR(255) NOT NULL,
+    job_title VARCHAR(255) NOT NULL,
+    department VARCHAR(255),
+    location VARCHAR(255) NOT NULL,
+    interview_duration INTEGER NOT NULL DEFAULT 30 CHECK (interview_duration >= 0),
+    jd_type VARCHAR(20) NOT NULL DEFAULT 'basic',
+    employment_type VARCHAR(50) NOT NULL,
+    work_mode VARCHAR(50) NOT NULL,
+    experience_level VARCHAR(50) NOT NULL,
+    basic_requirements TEXT NOT NULL DEFAULT '',
+    recruiter_questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    generated_description TEXT,
+    description_source VARCHAR(10) NOT NULL DEFAULT 'ai',
+    description_version INTEGER NOT NULL DEFAULT 0 CHECK (description_version >= 0),
+    extracted_requirements JSONB,
+    expiry_date DATE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_candidateinfo (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    phone VARCHAR(20),
+    location VARCHAR(255),
+    interview_conducted_language VARCHAR(50) NOT NULL DEFAULT 'english',
+    resume VARCHAR(100),
+    resume_text TEXT,
+    parsed_data JSONB,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT uniq_candidate_email_per_org UNIQUE (organization_id, email)
+);
+
+CREATE TABLE jobs_applicationquestionnaire (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    right_to_work_uk_ie VARCHAR(100),
+    communication_preference VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_voluntarydisclosure (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    age_band VARCHAR(32),
+    disability VARCHAR(32),
+    ethnicity_group VARCHAR(32),
+    ethnicity_detail VARCHAR(40),
+    ethnicity_self_description VARCHAR(200),
+    religion_or_belief VARCHAR(32),
+    religion_self_description VARCHAR(150),
+    sex VARCHAR(30),
+    sex_self_description VARCHAR(80),
+    gender_same_as_sex_at_birth VARCHAR(32),
+    sexual_orientation VARCHAR(32),
+    sexual_orientation_self_description VARCHAR(120),
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_application (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    candidate_id BIGINT NOT NULL REFERENCES jobs_candidateinfo(id) ON DELETE CASCADE,
+    job_post_id BIGINT NOT NULL REFERENCES jobs_jobpost(id) ON DELETE CASCADE,
+    questionnaire_id BIGINT UNIQUE REFERENCES jobs_applicationquestionnaire(id) ON DELETE SET NULL,
+    voluntary_disclosure_id BIGINT UNIQUE REFERENCES jobs_voluntarydisclosure(id) ON DELETE SET NULL,
+    compatibility_analysis JSONB,
+    similarity_score DOUBLE PRECISION,
+    recommendation VARCHAR(50),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    applied_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (candidate_id, job_post_id)
+);
+
+CREATE TABLE jobs_interview (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    application_id BIGINT UNIQUE REFERENCES jobs_application(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'scheduled',
+    scheduled_start TIMESTAMPTZ,
+    scheduled_end TIMESTAMPTZ,
+    timezone_name VARCHAR(64),
+    conducted_language VARCHAR(64),
+    start_time TIMESTAMPTZ,
+    end_time TIMESTAMPTZ,
+    current_question_index INTEGER NOT NULL DEFAULT 0 CHECK (current_question_index >= 0),
+    retell_call_id VARCHAR(64) UNIQUE,
+    forced BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_interviewquestion (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    interview_id BIGINT NOT NULL REFERENCES jobs_interview(id) ON DELETE CASCADE,
+    question_text TEXT NOT NULL,
+    "order" INTEGER NOT NULL CHECK ("order" >= 0),
+    answer_text TEXT,
+    answered_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (interview_id, "order")
+);
+
+CREATE TABLE jobs_interviewinvitation (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    interview_id BIGINT NOT NULL REFERENCES jobs_interview(id) ON DELETE CASCADE,
+    token VARCHAR(150) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_interviewtranscript (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    interview_id BIGINT NOT NULL UNIQUE REFERENCES jobs_interview(id) ON DELETE CASCADE,
+    text_version TEXT NOT NULL DEFAULT '',
+    json_version JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_interviewresult (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    interview_id BIGINT NOT NULL UNIQUE REFERENCES jobs_interview(id) ON DELETE CASCADE,
+    overall_score DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+    recommendation VARCHAR(64) NOT NULL DEFAULT 'conditional',
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_interviewresultimage (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    result_id BIGINT NOT NULL REFERENCES jobs_interviewresult(id) ON DELETE CASCADE,
+    image VARCHAR(100) NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_jobopening (
+    id VARCHAR(64) PRIMARY KEY,
+    company VARCHAR(150) NOT NULL DEFAULT 'BRDigitech',
+    company_logo_bg VARCHAR(50) NOT NULL DEFAULT 'bg-indigo-600',
+    title VARCHAR(200) NOT NULL,
+    location VARCHAR(150) NOT NULL DEFAULT 'Remote',
+    department VARCHAR(150) NOT NULL DEFAULT 'Engineering',
+    employment_type VARCHAR(50) NOT NULL DEFAULT 'Full Time',
+    work_mode VARCHAR(50) NOT NULL DEFAULT 'Remote',
+    experience VARCHAR(100) NOT NULL DEFAULT 'Entry Level',
+    salary_range VARCHAR(100) NOT NULL DEFAULT '',
+    posted_date VARCHAR(50) NOT NULL DEFAULT '',
+    expiry_status VARCHAR(50) NOT NULL DEFAULT 'Active',
+    expiry_date VARCHAR(50) NOT NULL DEFAULT '',
+    interview_duration VARCHAR(50) NOT NULL DEFAULT '20 Mins',
+    id_type VARCHAR(100) NOT NULL DEFAULT 'Passport / National ID',
+    description TEXT NOT NULL DEFAULT '',
+    responsibilities JSONB NOT NULL DEFAULT '[]'::jsonb,
+    required_qualifications JSONB NOT NULL DEFAULT '[]'::jsonb,
+    technical_skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+    interview_questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    preferred_qualifications JSONB NOT NULL DEFAULT '[]'::jsonb,
+    benefits JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_by_id BIGINT REFERENCES accounts_user(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_candidateapplication (
+    id VARCHAR(64) PRIMARY KEY,
+    candidate_id BIGINT REFERENCES accounts_user(id) ON DELETE SET NULL,
+    job_id VARCHAR(64) NOT NULL REFERENCES jobs_jobopening(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    phone VARCHAR(50) NOT NULL DEFAULT '',
+    location VARCHAR(150) NOT NULL DEFAULT '',
+    country_id BIGINT REFERENCES countries(id) ON DELETE SET NULL,
+    city_id BIGINT REFERENCES cities(id) ON DELETE SET NULL,
+    experience VARCHAR(100) NOT NULL DEFAULT '',
+    experience_title VARCHAR(255) NOT NULL DEFAULT '',
+    experience_desc TEXT NOT NULL DEFAULT '',
+    education VARCHAR(255) NOT NULL DEFAULT '',
+    education_institute VARCHAR(255) NOT NULL DEFAULT '',
+    career_level VARCHAR(100) NOT NULL DEFAULT 'Entry Level',
+    interview_language VARCHAR(50) NOT NULL DEFAULT 'English',
+    applied_date VARCHAR(50) NOT NULL DEFAULT '',
+    resume_file_name VARCHAR(255) NOT NULL DEFAULT 'Resume.pdf',
+    resume_file VARCHAR(100),
+    resume_r2_key VARCHAR(500) NOT NULL DEFAULT '',
+    resume_r2_url VARCHAR(1000) NOT NULL DEFAULT '',
+    match_score INTEGER NOT NULL DEFAULT 0,
+    skills_match_score INTEGER NOT NULL DEFAULT 0,
+    experience_match_score INTEGER NOT NULL DEFAULT 0,
+    education_match_score INTEGER NOT NULL DEFAULT 0,
+    recommendation VARCHAR(50) NOT NULL DEFAULT 'Not Recommended',
+    eligibility VARCHAR(50) NOT NULL DEFAULT 'Not Eligible',
+    status VARCHAR(50) NOT NULL DEFAULT 'Application Submitted',
+    overall_score INTEGER NOT NULL DEFAULT 0,
+    scheduled_interview_at TIMESTAMPTZ,
+    interview_started_at TIMESTAMPTZ,
+    interview_ended_at TIMESTAMPTZ,
+    retell_call_id VARCHAR(128) NOT NULL DEFAULT '',
+    did_session_id VARCHAR(128) NOT NULL DEFAULT '',
+    retell_recording_url VARCHAR(1000) NOT NULL DEFAULT '',
+    recruiter_approved_interview BOOLEAN NOT NULL DEFAULT FALSE,
+    ai_feedback TEXT NOT NULL DEFAULT '',
+    skills_matched JSONB NOT NULL DEFAULT '[]'::jsonb,
+    skills_missing JSONB NOT NULL DEFAULT '[]'::jsonb,
+    parsed_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+    interview_questions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    education_analysis TEXT NOT NULL DEFAULT '',
+    skill_analysis_text TEXT NOT NULL DEFAULT '',
+    timeline JSONB NOT NULL DEFAULT '[]'::jsonb,
+    screenshots JSONB NOT NULL DEFAULT '[]'::jsonb,
+    transcript JSONB NOT NULL DEFAULT '[]'::jsonb,
+    questionnaire_id BIGINT UNIQUE REFERENCES jobs_applicationquestionnaire(id) ON DELETE SET NULL,
+    voluntary_disclosure_id BIGINT UNIQUE REFERENCES jobs_voluntarydisclosure(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_didechosession (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    organization_id VARCHAR(64) NOT NULL DEFAULT 'default_org',
+    interview_id BIGINT REFERENCES jobs_interview(id) ON DELETE CASCADE,
+    candidate_application_id VARCHAR(64) REFERENCES jobs_candidateapplication(id) ON DELETE CASCADE,
+    retell_call_id VARCHAR(128) NOT NULL DEFAULT '',
+    session_id VARCHAR(128) NOT NULL UNIQUE,
+    session_url VARCHAR(1000) NOT NULL,
+    encrypted_echo_token TEXT NOT NULL,
+    bridge_token_hash VARCHAR(64) NOT NULL UNIQUE,
+    status VARCHAR(32) NOT NULL DEFAULT 'created',
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE jobs_interviewanswer (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    application_id VARCHAR(64) NOT NULL REFERENCES jobs_candidateapplication(id) ON DELETE CASCADE,
+    question_id VARCHAR(150) NOT NULL,
+    transcript TEXT NOT NULL DEFAULT '',
+    recording_object_key VARCHAR(500) NOT NULL DEFAULT '',
+    recording_content_type VARCHAR(100) NOT NULL DEFAULT '',
+    recording_size BIGINT CHECK (recording_size >= 0),
+    upload_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT unique_interview_answer_question UNIQUE (application_id, question_id)
+);
+
+CREATE TABLE jobs_jobtitle (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    title VARCHAR(120) NOT NULL UNIQUE,
+    department VARCHAR(50) NOT NULL,
+    seniority VARCHAR(10) NOT NULL DEFAULT '',
+    normalized VARCHAR(120) NOT NULL
+);
+
+CREATE TABLE jobs_location (
+    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    country VARCHAR(80) NOT NULL,
+    area VARCHAR(140) NOT NULL,
+    normalized VARCHAR(160) NOT NULL,
+    UNIQUE (country, area)
+);
+```
 
 ---
 
 ## 4.9 Database Tables / Collections Details
 
-### 4.9.1 User Collection / Table
-Stores authentication credentials, user role assignments, and links to specialized `CandidateProfile` and `RecruiterProfile` records. Enforces RBAC permissions at the view level through Django's custom permission classes (`IsCandidate`, `IsApprovedRecruiter`, `IsAdmin`).
+### 4.9.1 User & Profile Tables (`accounts`)
+* **`accounts_user`**: Custom `AbstractUser` with email-based authentication (`USERNAME_FIELD = "email"`), role assignments (`recruiter`, `candidate`, `admin`), recruiter approval state (`recruiter_status`), and self-referential audit link (`recruiter_reviewed_by_id`).
+* **`accounts_candidateprofile` & `accounts_recruiterprofile`**: One-to-One profile extensions storing candidate resume metadata, recruiter company details, and Cloudflare R2 avatar keys (`avatar_r2_key`).
 
-### 4.9.2 Core Data Collection
-1. **`jobs_jobopening`:** Stores corporate job posts, qualifications, and the `interview_duration` field which controls interview length and question count (5 questions for 5 minutes; 10 questions for 10 minutes).
-2. **`jobs_candidateapplication`:** Central operational record tracking the candidate's journey from initial resume screening to final interview evaluation. Holds the 4-tier match score generated by Google Gemini 3.5 Flash and Cloudflare R2 storage keys.
-3. **`jobs_interviewanswer`:** Granular per-question recording table storing video chunks in Cloudflare R2 and transcribed answers in PostgreSQL.
+### 4.9.2 Multi-Tenant Recruitment, Interview & Subscription Tables (`jobs`)
+* **Catalogs & Locations**: `countries` and `cities` (composite index `(country_id, name)` and unique constraint `uniq_city_country_name_state`) power structured candidate location selection; `jobs_jobtitle` and `jobs_location` provide global autocomplete catalogs.
+* **Multi-Tenant Recruitment**: `jobs_jobpost`, `jobs_candidateinfo` (unique email per `organization_id`), `jobs_applicationquestionnaire`, `jobs_voluntarydisclosure`, and `jobs_application` (unique `(candidate_id, job_post_id)`) isolate organization data via `organization_id`.
+* **Interview & AI Media**: `jobs_interview` (tracks `retell_call_id` and timing), `jobs_didechosession` (stores `session_id`, `session_url`, Fernet-encrypted `encrypted_echo_token`, `bridge_token_hash`, and `retell_call_id` for both `Interview` and `CandidateApplication`), `jobs_interviewquestion`, `jobs_interviewinvitation`, `jobs_interviewtranscript`, `jobs_interviewresult`, and `jobs_interviewresultimage`.
+* **Subscriptions & API Access**: `jobs_plan`, `jobs_planfeature`, `jobs_organizationsubscription` (partial unique constraint `uniq_active_subscription_per_org` where `is_active = True`), and `jobs_apikey` (`OneToOneField` to `OrganizationSubscription`).
+* **Core Portal**: `jobs_jobopening`, `jobs_candidateapplication` (stores Gemini 4-tier ATS match scores, `country_id`/`city_id`, `retell_call_id`, `did_session_id`, `retell_recording_url`, R2 resume keys, and `transcript`), and `jobs_interviewanswer` (`unique_interview_answer_question`).
 
 ### 4.9.3 Relationships Between Tables
-* **1:1 Relationships:** `User` to `CandidateProfile`; `User` to `RecruiterProfile`.
-* **1:N Relationships:** `User` (Recruiter) to `JobOpening`; `JobOpening` to `CandidateApplication`; `CandidateApplication` to `InterviewAnswer`.
-* **Referential Integrity:** `on_delete=models.CASCADE` ensures that deleting a candidate application automatically purges associated interview answers; `on_delete=models.SET_NULL` retains job openings if a recruiter account is archived.
+* **1:1 Relationships**: `accounts_user` ↔ `accounts_candidateprofile`; `accounts_user` ↔ `accounts_recruiterprofile`; `jobs_application` ↔ `jobs_applicationquestionnaire`; `jobs_application` ↔ `jobs_voluntarydisclosure`; `jobs_candidateapplication` ↔ `jobs_applicationquestionnaire`; `jobs_candidateapplication` ↔ `jobs_voluntarydisclosure`; `jobs_application` ↔ `jobs_interview`; `jobs_interview` ↔ `jobs_interviewtranscript`; `jobs_interview` ↔ `jobs_interviewresult`; `jobs_organizationsubscription` ↔ `jobs_apikey`.
+* **1:N Relationships**: `countries` → `cities`; `countries` → `jobs_candidateapplication`; `cities` → `jobs_candidateapplication`; `accounts_user` → `jobs_jobopening`; `accounts_user` → `jobs_candidateapplication`; `jobs_jobopening` → `jobs_candidateapplication`; `jobs_candidateapplication` → `jobs_interviewanswer`; `jobs_candidateapplication` → `jobs_didechosession`; `jobs_candidateinfo` → `jobs_application`; `jobs_jobpost` → `jobs_application`; `jobs_interview` → `jobs_interviewquestion`, `jobs_interviewinvitation`, `jobs_didechosession`; `jobs_interviewresult` → `jobs_interviewresultimage`; `jobs_plan` → `jobs_planfeature`, `jobs_organizationsubscription`.
 
 ### 4.9.4 Security and Data Integrity
-* **Password Hashing:** Passwords are encrypted using Django's default PBKDF2 with SHA-256 and salt.
-* **Presigned Cloudflare R2 URLs:** Raw R2 bucket credentials are never exposed to the client. All access to private resumes and interview video recordings is brokered through time-bounded presigned URLs.
-* **Input Validation & Anti-Tampering:** Unique constraints (`unique_interview_answer_question`) prevent overwriting previous answers. Interview completion status permanently locks subsequent submissions.
+* **Credential & Token Security**: Passwords use Django's PBKDF2/SHA-256 hashing; D-ID Echo tokens are Fernet-encrypted (`encrypted_echo_token`) and WebSocket bridge tokens are stored as SHA-256 hashes (`bridge_token_hash`).
+* **Presigned Cloudflare R2 URLs**: Resumes, avatars, and recordings are stored in Cloudflare R2 and served via time-bounded presigned URLs.
+* **Constraint Enforcement**: Unique constraints (`uniq_candidate_email_per_org`, `uniq_city_country_name_state`, `uniq_active_subscription_per_org`, `unique_interview_answer_question`) prevent duplicate or conflicting records.
 
 ### 4.9.5 Scalability Considerations
-* **Zero Database File Bloat:** Resumes and video chunks are stored directly in Cloudflare R2, keeping the PostgreSQL database lightweight and fast.
-* **Stateless API:** Django REST Framework APIs are stateless, allowing horizontal scaling across multiple Gunicorn workers behind a reverse proxy (Nginx).
-* **Indexed Queries:** Primary keys (`id`), foreign keys (`job_id`, `candidate_id`), and status columns are indexed to optimize queries on large candidate pools.
-
----
+* **Zero Database File Bloat**: Binary resumes, avatars, and media recordings reside in Cloudflare R2 rather than PostgreSQL BLOBs.
+* **Indexed Multi-Tenant & Location Queries**: Composite indexes on `(organization_id, created_at)`, `(country_id, name)`, `retell_call_id`, and `status` keep high-volume queries fast.
 
 ## 4.10 Chapter Summary
 

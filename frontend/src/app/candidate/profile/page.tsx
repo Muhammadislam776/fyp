@@ -46,7 +46,7 @@ export default function CandidateProfilePage() {
         </div>
         <Link
           href="/candidate/profile-setup"
-          className="inline-flex items-center gap-2 rounded-xl bg-[#5841ed] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#4833dd] transition"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0B6E6E] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition"
         >
           Edit Profile
         </Link>
@@ -58,12 +58,12 @@ export default function CandidateProfilePage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Left card: Avatar & summary */}
           <div className="rounded-2xl border border-[#ebeef4] bg-white p-6 shadow-sm text-center">
-            <div className="mx-auto h-20 w-20 rounded-full bg-gradient-to-tr from-[#5841ed] to-[#8d75fa] flex items-center justify-center text-white text-2xl font-bold shadow-md shadow-indigo-100">
+            <div className="mx-auto h-20 w-20 rounded-full bg-gradient-to-tr from-[#0F1F33] to-[#0B6E6E] flex items-center justify-center text-white text-2xl font-bold shadow-md shadow-[#0B6E6E]/20">
               {displayName.charAt(0).toUpperCase()}
             </div>
             <h2 className="mt-4 text-base font-bold text-slate-900">{displayName}</h2>
             <p className="text-xs text-slate-500">{user?.email}</p>
-            <span className="mt-3 inline-block rounded-full bg-[#f2efff] text-[#5841ed] px-3 py-1 text-[11px] font-bold">
+            <span className="mt-3 inline-block rounded-full bg-[#CCE9E7] text-[#095858] px-3 py-1 text-[11px] font-bold">
               Candidate Account
             </span>
 
@@ -93,7 +93,7 @@ export default function CandidateProfilePage() {
               {profile?.skills ? (
                 <div className="flex flex-wrap gap-2">
                   {profile.skills.split(",").map((s, idx) => (
-                    <span key={idx} className="rounded-xl bg-[#f2efff] text-[#5841ed] px-3 py-1 text-xs font-semibold">
+                    <span key={idx} className="rounded-xl bg-[#E6F4F3] text-[#0B6E6E] px-3 py-1 text-xs font-semibold">
                       {s.trim()}
                     </span>
                   ))}

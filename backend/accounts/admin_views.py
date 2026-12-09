@@ -279,10 +279,16 @@ class AdminCandidateListView(APIView):
                 .first()
             )
             app_count = CandidateApplication.objects.filter(Q(candidate=u) | Q(email__iexact=u.email)).count()
+            app_profile = app.parsed_data if app and isinstance(app.parsed_data, dict) else {}
+            app_experience = app_profile.get("experience") if isinstance(app_profile.get("experience"), dict) else {}
+            app_education = app_profile.get("education") if isinstance(app_profile.get("education"), dict) else {}
+            app_skills = app_profile.get("skills")
 
             # Location
             location = ""
-            if profile and profile.location:
+            if app_profile.get("location"):
+                location = app_profile["location"]
+            elif profile and profile.location:
                 location = profile.location
             elif app and app.location:
                 location = app.location
@@ -291,7 +297,9 @@ class AdminCandidateListView(APIView):
 
             # Phone
             phone = ""
-            if profile and profile.phone:
+            if app_profile.get("phone"):
+                phone = app_profile["phone"]
+            elif profile and profile.phone:
                 phone = profile.phone
             elif app and app.phone:
                 phone = app.phone
@@ -300,7 +308,11 @@ class AdminCandidateListView(APIView):
 
             # Experience
             experience = ""
-            if profile and profile.experience:
+            if app_experience.get("summary"):
+                experience = app_experience["summary"]
+            elif app and app.experience_desc:
+                experience = app.experience_desc
+            elif profile and profile.experience:
                 experience = profile.experience
             elif app and app.experience:
                 experience = app.experience
@@ -309,7 +321,9 @@ class AdminCandidateListView(APIView):
 
             # Career Level
             career_level = ""
-            if app and getattr(app, "career_level", None):
+            if app_experience.get("level"):
+                career_level = app_experience["level"]
+            elif app and getattr(app, "career_level", None):
                 career_level = app.career_level
             else:
                 exp_lower = experience.lower()
@@ -337,12 +351,16 @@ class AdminCandidateListView(APIView):
 
             cand_data = {
                 "id": u.id,
-                "full_name": u.full_name or u.email.split("@")[0],
-                "email": u.email,
+                "full_name": app_profile.get("name") or (app.name if app else "") or u.full_name or u.email.split("@")[0],
+                "email": app_profile.get("email") or (app.email if app else "") or u.email,
                 "phone": phone,
                 "location": location,
-                "education": (profile.education if profile else "") or "Not specified",
-                "skills": (profile.skills if profile else "") or "General Profile",
+                "education": app_education.get("degree") or (app.education if app else "") or (profile.education if profile else "") or "Not specified",
+                "skills": ", ".join(app_skills) if isinstance(app_skills, list) else (
+                    app_skills or (profile.skills if profile else "") or "General Profile"
+                ),
+                "languages": app_profile.get("languages") or [],
+                "parsed_profile": app_profile,
                 "experience": experience,
                 "career_level": career_level,
                 "date_joined": u.date_joined.strftime("%b %d, %Y"),
@@ -542,6 +560,7 @@ class AdminApplicationListView(APIView):
 
         apps = []
         for a in qs:
+            parsed_profile = a.parsed_data if isinstance(a.parsed_data, dict) else {}
             apps.append({
                 "id": a.id,
                 "name": a.name,
@@ -549,10 +568,22 @@ class AdminApplicationListView(APIView):
                 "job_id": a.job.id if a.job else "",
                 "job_title": a.job.title if a.job else "General Application",
                 "company": a.job.company if a.job else "SmartHire",
-                "status": a.status or "Interview Scheduled",
-                "match_score": a.match_score or 75,
-                "overall_score": a.overall_score or 75,
-                "recommendation": a.recommendation or "Recommended",
+                "status": a.status,
+                "match_score": a.match_score,
+                "overall_score": a.overall_score,
+                "skills_match_score": a.skills_match_score,
+                "experience_match_score": a.experience_match_score,
+                "education_match_score": a.education_match_score,
+                "skills_matched": a.skills_matched,
+                "skills_missing": a.skills_missing,
+                "parsed_data": parsed_profile,
+                "interview_questions": a.interview_questions,
+                "scheduled_interview_at": (
+                    a.scheduled_interview_at.isoformat()
+                    if a.scheduled_interview_at
+                    else None
+                ),
+                "recommendation": a.recommendation,
                 "applied_date": a.applied_date or a.created_at.strftime("%b %d, %Y"),
             })
 

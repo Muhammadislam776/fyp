@@ -107,7 +107,7 @@ export default function SmartHireSignInPage() {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="candidate@example.com"
               required
-              className="w-full rounded-xl border border-slate-200 bg-[#f8f9fd] px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#4338ca] focus:bg-white transition"
+              className="w-full rounded-lg border border-slate-200 bg-[#f8f9fd] px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#0E8A85] focus:bg-white transition"
             />
           </div>
 
@@ -116,7 +116,7 @@ export default function SmartHireSignInPage() {
               <label className="block text-xs font-semibold text-slate-700">
                 Password
               </label>
-              <Link href="/forgot-password" className="text-[11px] font-semibold text-[#4338ca] hover:underline">
+              <Link href="/forgot-password" className="text-[11px] font-semibold text-[#0B6E6E] hover:text-[#095858] hover:underline">
                 Forgot password?
               </Link>
             </div>
@@ -126,7 +126,7 @@ export default function SmartHireSignInPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••••••"
               required
-              className="w-full rounded-xl border border-slate-200 bg-[#f8f9fd] px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#4338ca] focus:bg-white transition"
+              className="w-full rounded-lg border border-slate-200 bg-[#f8f9fd] px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#0E8A85] focus:bg-white transition"
             />
           </div>
 
@@ -136,7 +136,7 @@ export default function SmartHireSignInPage() {
               id="remember"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#4338ca] focus:ring-[#4338ca]"
+              className="h-4 w-4 rounded border-slate-300 text-[#0B6E6E] focus:ring-[#0E8A85]"
             />
             <label htmlFor="remember" className="text-xs text-slate-600 cursor-pointer">
               Remember me for 30 days
@@ -146,7 +146,7 @@ export default function SmartHireSignInPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#4338ca] py-3 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3] transition disabled:opacity-60"
+            className="w-full rounded-lg bg-[#0B6E6E] py-3 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition disabled:opacity-60"
           >
             {loading ? "Signing in..." : "Sign in to Candidate Portal"}
           </button>
@@ -154,7 +154,7 @@ export default function SmartHireSignInPage() {
 
         <div className="mt-6 text-center text-xs text-slate-500">
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-bold text-[#4338ca] hover:underline">
+          <Link href="/signup" className="font-bold text-[#0B6E6E] hover:text-[#095858] hover:underline">
             Create an account
           </Link>
         </div>

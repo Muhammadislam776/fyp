@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 export type ThemeMode = "light" | "dark";
-export type ColorScheme = "blue" | "emerald" | "purple" | "rose" | "orange" | "cyan";
+export type ColorScheme = "blue" | "emerald" | "teal" | "rose" | "orange" | "cyan";
 export type CursorStyle = "simple" | "circular" | "dot" | "crosshair";
 
 export interface ColorSchemeOption {
@@ -22,39 +22,39 @@ export interface ColorSchemeOption {
 export const COLOR_SCHEMES: Record<ColorScheme, ColorSchemeOption> = {
   blue: {
     id: "blue",
-    name: "Classic Blue",
-    nameUrdu: "کلاسک نیلا",
-    primary: "#0284c7",
-    primaryHover: "#0369a1",
-    activeBg: "#3498db",
-    lightBg: "#f0f9ff",
-    badgeBg: "#e0f2fe",
-    badgeText: "#0369a1",
-    glow: "rgba(52, 152, 219, 0.35)",
+    name: "Deep Teal",
+    nameUrdu: "گہرا فیروزی",
+    primary: "#0B6E6E",
+    primaryHover: "#095858",
+    activeBg: "#0E8A85",
+    lightBg: "#E6F4F3",
+    badgeBg: "#CCE9E7",
+    badgeText: "#095858",
+    glow: "rgba(14, 138, 133, 0.35)",
   },
   emerald: {
     id: "emerald",
     name: "Emerald Green",
     nameUrdu: "زمردی سبز",
-    primary: "#059669",
-    primaryHover: "#047857",
-    activeBg: "#10b981",
-    lightBg: "#ecfdf5",
-    badgeBg: "#d1fae5",
-    badgeText: "#065f46",
-    glow: "rgba(16, 185, 129, 0.35)",
+    primary: "#16A34A",
+    primaryHover: "#15803D",
+    activeBg: "#22C55E",
+    lightBg: "#DCFCE7",
+    badgeBg: "#D1FAE5",
+    badgeText: "#065F46",
+    glow: "rgba(22, 163, 74, 0.35)",
   },
-  purple: {
-    id: "purple",
-    name: "Royal Purple",
-    nameUrdu: "شاہی جامنی",
-    primary: "#7c3aed",
-    primaryHover: "#6d28d9",
-    activeBg: "#8b5cf6",
-    lightBg: "#f5f3ff",
-    badgeBg: "#ede9fe",
-    badgeText: "#5b21b6",
-    glow: "rgba(139, 92, 246, 0.35)",
+  teal: {
+    id: "teal",
+    name: "Ocean Teal",
+    nameUrdu: "سمندری نیلا",
+    primary: "#0E8A85",
+    primaryHover: "#0B6E6E",
+    activeBg: "#4FB3AD",
+    lightBg: "#E6F4F3",
+    badgeBg: "#CCE9E7",
+    badgeText: "#095858",
+    glow: "rgba(79, 179, 173, 0.35)",
   },
   rose: {
     id: "rose",

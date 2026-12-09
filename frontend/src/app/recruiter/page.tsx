@@ -92,6 +92,7 @@ function StatCard({
   accentColor,
   bgLight,
   badgeText,
+  featured = false,
 }: {
   label: string;
   value: number;
@@ -99,6 +100,7 @@ function StatCard({
   accentColor: string;
   bgLight: string;
   badgeText: string;
+  featured?: boolean;
 }) {
   const [hov, setHov] = useState(false);
 
@@ -106,12 +108,17 @@ function StatCard({
     <div
       onMouseEnter={() => setHov(true)}
       onMouseLeave={() => setHov(false)}
-      className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 p-5 cursor-default relative overflow-hidden transition-all duration-300 shadow-sm"
+      className={`rounded-xl border p-5 cursor-default relative overflow-hidden transition-all duration-300 shadow-sm ${
+        featured
+          ? "border-[#0B6E6E] text-white"
+          : "bg-white border-[#E2E8F0] dark:border-[#22324A] dark:bg-[#111C2E]"
+      }`}
       style={{
-        borderTop: `4px solid ${accentColor}`,
+        background: featured ? "linear-gradient(135deg, #0F1F33, #0B6E6E)" : undefined,
+        borderTop: featured ? undefined : `4px solid ${accentColor}`,
         transform: hov ? "translateY(-4px)" : "translateY(0)",
         boxShadow: hov
-          ? `0 12px 28px -6px ${accentColor}25, 0 4px 12px rgba(0,0,0,0.04)`
+          ? `0 12px 28px -6px ${accentColor}25, 0 4px 12px rgba(15,23,42,0.06)`
           : undefined,
       }}
     >
@@ -119,8 +126,8 @@ function StatCard({
         <div
           className="w-13 h-13 rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-300"
           style={{
-            backgroundColor: bgLight,
-            color: accentColor,
+            backgroundColor: featured ? "rgba(255,255,255,0.14)" : bgLight,
+            color: featured ? "#4FB3AD" : accentColor,
             transform: hov ? "scale(1.08)" : "scale(1)",
           }}
         >
@@ -128,22 +135,22 @@ function StatCard({
         </div>
 
         <div className="text-right">
-          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+          <p className={`text-[11px] font-bold uppercase tracking-wider ${featured ? "text-[#CCE9E7]" : "text-slate-400"}`}>
             {label}
           </p>
-          <p className="text-3xl font-extrabold text-slate-800 dark:text-slate-100 mt-1 tabular-nums tracking-tight">
+          <p className={`text-3xl font-extrabold mt-1 tabular-nums tracking-tight ${featured ? "text-white" : "text-slate-800 dark:text-slate-100"}`}>
             <AnimatedCount value={value} />
           </p>
         </div>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs">
-        <span className="text-slate-400 dark:text-slate-400 font-medium">Status</span>
+      <div className={`mt-4 pt-3 border-t flex items-center justify-between text-xs ${featured ? "border-white/15" : "border-slate-100 dark:border-[#22324A]"}`}>
+        <span className={`font-medium ${featured ? "text-[#E8EEF5]/80" : "text-slate-400"}`}>Status</span>
         <span
           className="font-bold px-2 py-0.5 rounded-full text-[11px] transition-colors"
           style={{
-            backgroundColor: bgLight,
-            color: accentColor,
+            backgroundColor: featured ? "rgba(255,255,255,0.16)" : bgLight,
+            color: featured ? "#FFFFFF" : accentColor,
           }}
         >
           {badgeText}
@@ -462,7 +469,7 @@ function KeyHiringMetricsCard({ applications, jobs }: { applications: CandidateA
     <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm p-5 flex flex-col justify-between">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/60">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600">
+          <div className="w-8 h-8 rounded-lg bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 flex items-center justify-center text-[#0B6E6E] dark:text-[#4FB3AD]">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
             </svg>
@@ -472,7 +479,7 @@ function KeyHiringMetricsCard({ applications, jobs }: { applications: CandidateA
             <p className="text-[11px] text-slate-400">Recruitment Velocity KPIs</p>
           </div>
         </div>
-        <span className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 text-[10px] px-2.5 py-1 rounded-full font-bold">
+        <span className="bg-[#CCE9E7] text-[#095858] dark:bg-[#0B6E6E]/30 dark:text-[#4FB3AD] text-[10px] px-2.5 py-1 rounded-full font-bold">
           KPIs
         </span>
       </div>
@@ -521,11 +528,11 @@ function ApplicationStatusCard({ applications }: { applications: CandidateApplic
   const countMatching = (predicate: (application: CandidateApplication) => boolean) =>
     applications.filter(predicate).length;
   const stages = [
-    { label: "Pending", value: countMatching((application) => !application.recruiterApprovedInterview && !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(application.status || "")), color: "#3498db", gradient: "url(#gradPendingRec)", emoji: "Pending" },
-    { label: "Under Review", value: countMatching((application) => ["Under Review", "Application Submitted"].includes(application.status || "")), color: "#8b5cf6", gradient: "url(#gradReviewRec)", emoji: "Review" },
-    { label: "Interview", value: countMatching((application) => (application.status || "").includes("Interview")), color: "#f59e0b", gradient: "url(#gradInterviewRec)", emoji: "Interview" },
-    { label: "Selected", value: countMatching((application) => ["Selected", "Hired", "Shortlisted"].includes(application.status || "")), color: "#10b981", gradient: "url(#gradSelectedRec)", emoji: "Selected" },
-    { label: "Rejected", value: countMatching((application) => ["Rejected", "Interview Declined"].includes(application.status || "")), color: "#ef4444", gradient: "url(#gradRejectedRec)", emoji: "Rejected" },
+    { label: "Pending", value: countMatching((application) => !application.recruiterApprovedInterview && !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(application.status || "")), color: "#0B6E6E", gradient: "url(#gradPendingRec)", emoji: "Pending" },
+    { label: "Under Review", value: countMatching((application) => ["Under Review", "Application Submitted"].includes(application.status || "")), color: "#1A3350", gradient: "url(#gradReviewRec)", emoji: "Review" },
+    { label: "Interview", value: countMatching((application) => (application.status || "").includes("Interview")), color: "#F59E0B", gradient: "url(#gradInterviewRec)", emoji: "Interview" },
+    { label: "Selected", value: countMatching((application) => ["Selected", "Hired", "Shortlisted"].includes(application.status || "")), color: "#16A34A", gradient: "url(#gradSelectedRec)", emoji: "Selected" },
+    { label: "Rejected", value: countMatching((application) => ["Rejected", "Interview Declined"].includes(application.status || "")), color: "#E4572E", gradient: "url(#gradRejectedRec)", emoji: "Rejected" },
   ];
 
   const chartH = 92;
@@ -573,12 +580,12 @@ function ApplicationStatusCard({ applications }: { applications: CandidateApplic
         >
           <defs>
             <linearGradient id="gradPendingRec" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#60a5fa" />
-              <stop offset="100%" stopColor="#3498db" />
+              <stop offset="0%" stopColor="#4FB3AD" />
+              <stop offset="100%" stopColor="#0B6E6E" />
             </linearGradient>
             <linearGradient id="gradReviewRec" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#a78bfa" />
-              <stop offset="100%" stopColor="#8b5cf6" />
+              <stop offset="0%" stopColor="#264A73" />
+              <stop offset="100%" stopColor="#1A3350" />
             </linearGradient>
             <linearGradient id="gradInterviewRec" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#fbbf24" />
@@ -734,6 +741,55 @@ export default function RecruiterDashboard() {
   });
   const [isHovered, setIsHovered] = useState(false);
 
+  // Theme state (light / dark / system — matching Candidate Portal)
+  const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">(() => {
+    if (typeof window === "undefined") return "system";
+    try {
+      const stored = window.localStorage.getItem("recruiter_theme_mode") as "light" | "dark" | "system" | null;
+      if (stored && ["light", "dark", "system"].includes(stored)) return stored;
+    } catch {}
+    return "system";
+  });
+  const [appliedDark, setAppliedDark] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateTheme = () => {
+      const isDark =
+        themeMode === "dark"
+          ? true
+          : themeMode === "light"
+          ? false
+          : mediaQuery.matches;
+      setAppliedDark(isDark);
+      document.documentElement.classList.toggle("dark", isDark);
+    };
+    updateTheme();
+    mediaQuery.addEventListener("change", updateTheme);
+    return () => mediaQuery.removeEventListener("change", updateTheme);
+  }, [themeMode]);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [themeMenuOpen]);
+
+  function handleSelectTheme(mode: "light" | "dark" | "system") {
+    setThemeMode(mode);
+    setThemeMenuOpen(false);
+    try {
+      localStorage.setItem("recruiter_theme_mode", mode);
+    } catch {}
+  }
+
   function togglePin() {
     setIsPinned((prev) => {
       const next = !prev;
@@ -788,7 +844,7 @@ export default function RecruiterDashboard() {
   const [newEmploymentType, setNewEmploymentType] = useState("Full Time");
   const [newExperience, setNewExperience] = useState("Entry Level (3-6 Months)");
   const [newExpiryDate, setNewExpiryDate] = useState("");
-  const [newInterviewDuration, setNewInterviewDuration] = useState("20");
+  const [newInterviewDuration, setNewInterviewDuration] = useState("10");
   const [newSkillsText, setNewSkillsText] = useState("");
   const [newInterviewQuestionsText, setNewInterviewQuestionsText] = useState("");
   const [newJobDescription, setNewJobDescription] = useState("");
@@ -840,6 +896,7 @@ export default function RecruiterDashboard() {
         errors.push(jobsResult.status === "rejected" ? "Could not load jobs." : `Could not load jobs (${jobsResult.value.status}).`);
       }
 
+      let loadedApplications: CandidateApplication[] = [];
       if (applicationsResult.status === "fulfilled" && applicationsResult.value.ok) {
         const applicationsData: unknown = await applicationsResult.value.json();
         const list = Array.isArray(applicationsData)
@@ -848,7 +905,8 @@ export default function RecruiterDashboard() {
             ? applicationsData.results
             : null;
         if (list) {
-          setCandidates(list as CandidateApplication[]);
+          loadedApplications = list as CandidateApplication[];
+          setCandidates(loadedApplications);
         } else {
           errors.push("Applications response had an unexpected format.");
         }
@@ -860,6 +918,7 @@ export default function RecruiterDashboard() {
         );
       }
 
+      let orgProfiles: CandidateProfile[] = [];
       if (profilesResult.status === "fulfilled" && profilesResult.value.ok) {
         const profilesData: unknown = await profilesResult.value.json();
         const list = Array.isArray(profilesData)
@@ -868,13 +927,37 @@ export default function RecruiterDashboard() {
             ? profilesData.results
             : null;
         if (list) {
-          setCandidateProfiles(list as CandidateProfile[]);
+          orgProfiles = list as CandidateProfile[];
         } else {
           errors.push("Candidate directory response had an unexpected format.");
         }
-      } else {
-        errors.push(profilesResult.status === "rejected" ? "Could not load candidate profiles." : `Could not load candidate profiles (${profilesResult.value.status}).`);
       }
+
+      // Include unique candidates from submitted CandidateApplications so the Candidates tab
+      // always shows active portal applicants alongside any /api/org/candidates/ entries.
+      const seenEmails = new Set(
+        orgProfiles.map((p) => (p.email || "").trim().toLowerCase()).filter(Boolean)
+      );
+      const derivedFromApps: CandidateProfile[] = [];
+      for (const app of loadedApplications) {
+        const emailKey = (app.email || "").trim().toLowerCase();
+        if (emailKey && seenEmails.has(emailKey)) continue;
+        if (emailKey) seenEmails.add(emailKey);
+        derivedFromApps.push({
+          id: app.id,
+          name: app.name,
+          email: app.email,
+          phone: app.phone || "",
+          location: app.location || "",
+          resume: app.resumeDownloadUrl || undefined,
+          parsedData: {
+            experience: app.experience || "",
+            careerLevel: app.careerLevel || "",
+          },
+          created_at: app.appliedDate || new Date().toISOString(),
+        });
+      }
+      setCandidateProfiles([...orgProfiles, ...derivedFromApps]);
 
       if (errors.length) {
         setPageError(errors.join(" "));
@@ -926,7 +1009,7 @@ export default function RecruiterDashboard() {
     e.preventDefault();
     const payload = {
       company: newCompanyName.trim(),
-      companyLogoBg: "bg-indigo-600",
+      companyLogoBg: "bg-[#0B6E6E]",
       title: newJobTitle.trim(),
       location: newLocation.trim(),
       department: newDepartment.trim(),
@@ -1262,14 +1345,14 @@ export default function RecruiterDashboard() {
           }}
           className={`${
             isExpanded ? "w-64" : "w-16"
-          } bg-white dark:bg-slate-800 border-r border-[#e8ecf2] dark:border-slate-700 flex flex-col shrink-0 sticky top-0 h-screen z-30 shadow-xs transition-all duration-300 ease-in-out`}
+          } bg-[#0B1726] text-[#E8EEF5] border-r border-[#1A3350] flex flex-col shrink-0 sticky top-0 h-screen z-30 shadow-xs transition-all duration-300 ease-in-out`}
         >
           {/* Logo & Brand Header */}
-          <div className={`h-16 flex items-center border-b border-[#f0f3f7] dark:border-slate-700 ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
+          <div className={`h-16 flex items-center border-b border-[#1A3350] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <div className="flex items-center gap-3">
               <SmartHireLogo
                 variant={isExpanded ? "full" : "icon"}
-                theme="auto"
+                theme="dark"
                 size="sm"
                 subtitle={isExpanded ? "Recruiter Portal" : undefined}
               />
@@ -1281,7 +1364,7 @@ export default function RecruiterDashboard() {
                 type="button"
                 onClick={togglePin}
                 title={isPinned ? "Unpin sidebar (auto-collapse)" : "Pin sidebar"}
-                className="hidden lg:flex items-center justify-center w-7 h-7 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                className="hidden lg:flex items-center justify-center w-7 h-7 text-[#A8B6C8] hover:text-white rounded-full hover:bg-[#1A3350] transition cursor-pointer"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="8" />
@@ -1294,7 +1377,7 @@ export default function RecruiterDashboard() {
           {/* Navigation Links */}
           <div className="p-3 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden">
             {isExpanded && (
-              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#8496AC]">
                 Recruiter Workspace
               </div>
             )}
@@ -1303,12 +1386,12 @@ export default function RecruiterDashboard() {
             <button
               onClick={() => setActiveTab("dashboard")}
               title="Dashboard"
-              className={`w-full flex items-center rounded-xl text-xs font-bold transition cursor-pointer text-left ${
+              className={`w-full flex items-center rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
                 isExpanded ? "gap-3 px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "dashboard"
-                  ? "bg-[#0d6efd] text-white shadow-md shadow-blue-500/20"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 hover:text-slate-900"
+                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
+                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
               }`}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
@@ -1324,12 +1407,12 @@ export default function RecruiterDashboard() {
             <button
               onClick={() => setActiveTab("jobs")}
               title="Job Openings"
-              className={`w-full flex items-center rounded-xl text-xs font-bold transition cursor-pointer text-left ${
+              className={`w-full flex items-center rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "jobs"
-                  ? "bg-[#0d6efd] text-white shadow-md shadow-blue-500/20"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 hover:text-slate-900"
+                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
+                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1339,29 +1422,18 @@ export default function RecruiterDashboard() {
                 </svg>
                 {isExpanded && <span>Job Openings</span>}
               </div>
-              {isExpanded && (
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                    activeTab === "jobs"
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  {jobs.length}
-                </span>
-              )}
             </button>
 
             {/* Tab 3: Candidate Directory */}
             <button
               onClick={() => setActiveTab("candidates")}
               title="Candidates"
-              className={`w-full flex items-center rounded-xl text-xs font-bold transition cursor-pointer text-left ${
+              className={`w-full flex items-center rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "candidates"
-                  ? "bg-[#0d6efd] text-white shadow-md shadow-blue-500/20"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 hover:text-slate-900"
+                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
+                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1372,19 +1444,18 @@ export default function RecruiterDashboard() {
                 </svg>
                 {isExpanded && <span>Candidates</span>}
               </div>
-              {isExpanded && <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">{candidateProfiles.length}</span>}
             </button>
 
             {/* Tab 4: Candidate Applications */}
             <button
               onClick={() => setActiveTab("applications")}
               title="Candidate Applications"
-              className={`w-full flex items-center rounded-xl text-xs font-bold transition cursor-pointer text-left ${
+              className={`w-full flex items-center rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "applications"
-                  ? "bg-[#0d6efd] text-white shadow-md shadow-blue-500/20"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700 hover:text-slate-900"
+                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
+                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1396,17 +1467,6 @@ export default function RecruiterDashboard() {
                 </svg>
                 {isExpanded && <span>Candidate Applications</span>}
               </div>
-              {isExpanded && (
-                <span
-                  className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
-                    activeTab === "applications"
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  {candidates.length}
-                </span>
-              )}
             </button>
           </div>
 
@@ -1460,13 +1520,99 @@ export default function RecruiterDashboard() {
           {/* Top Navbar */}
           <header className="h-16 bg-white dark:bg-slate-800 border-b border-[#e8ecf2] dark:border-slate-700 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-20 shadow-xs">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                Recruiter Portal
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">/</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium capitalize">
-                {activeTab === "dashboard" ? "Dashboard" : activeTab === "jobs" ? "Job Openings" : activeTab === "candidates" ? "Candidates" : "Candidate Applications"}
-              </span>
+              {/* Theme Switcher Dropdown (Left side, matching Candidate & Admin panels) */}
+              <div ref={themeMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setThemeMenuOpen((prev) => !prev)}
+                  title="Appearance theme"
+                  aria-label="Toggle appearance theme"
+                  className="p-2 rounded-full border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/60 text-slate-600 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+                >
+                  {appliedDark ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                    </svg>
+                  ) : themeMode === "light" ? (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="5" />
+                      <line x1="12" y1="1" x2="12" y2="3" />
+                      <line x1="12" y1="21" x2="12" y2="23" />
+                      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                      <line x1="1" y1="12" x2="3" y2="12" />
+                      <line x1="21" y1="12" x2="23" y2="12" />
+                      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                    </svg>
+                  ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect width="20" height="14" x="2" y="3" rx="2" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
+                  )}
+                </button>
+
+                {themeMenuOpen && (
+                  <div className="absolute left-0 mt-2 w-40 rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-100 dark:border-slate-700 p-1.5 z-50">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTheme("light")}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        themeMode === "light"
+                          ? "bg-sky-50 dark:bg-sky-950/60 text-[#0284c7]"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                      }`}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
+                        <circle cx="12" cy="12" r="5" />
+                        <line x1="12" y1="1" x2="12" y2="3" />
+                        <line x1="12" y1="21" x2="12" y2="23" />
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                        <line x1="1" y1="12" x2="3" y2="12" />
+                        <line x1="21" y1="12" x2="23" y2="12" />
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                      </svg>
+                      <span>Light</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTheme("dark")}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        themeMode === "dark"
+                          ? "bg-sky-50 dark:bg-sky-950/60 text-[#0284c7]"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                      }`}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                      </svg>
+                      <span>Dark</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTheme("system")}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        themeMode === "system"
+                          ? "bg-sky-50 dark:bg-sky-950/60 text-[#0284c7]"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                      }`}
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
+                        <rect width="20" height="14" x="2" y="3" rx="2" />
+                        <line x1="8" y1="21" x2="16" y2="21" />
+                        <line x1="12" y1="17" x2="12" y2="21" />
+                      </svg>
+                      <span>System</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-3">
@@ -1561,9 +1707,10 @@ export default function RecruiterDashboard() {
                 <StatCard
                   label="Total Jobs"
                   value={stats.totalJobs}
-                  accentColor="#0d6efd"
-                  bgLight="#e9f2fd"
+                  accentColor="#0B6E6E"
+                  bgLight="#E6F4F3"
                   badgeText="All listings"
+                  featured
                   icon={
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <rect x="2" y="7" width="20" height="14" rx="2" />
@@ -1575,8 +1722,8 @@ export default function RecruiterDashboard() {
                 <StatCard
                   label="Active Jobs"
                   value={stats.activeJobs}
-                  accentColor="#198754"
-                  bgLight="#eaf7ee"
+                  accentColor="#16A34A"
+                  bgLight="#DCFCE7"
                   badgeText="Currently active"
                   icon={
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1589,8 +1736,8 @@ export default function RecruiterDashboard() {
                 <StatCard
                   label="Total Candidates"
                   value={stats.totalCandidates}
-                  accentColor="#f59e0b"
-                  bgLight="#fff4e8"
+                  accentColor="#D97706"
+                  bgLight="#FEF3C7"
                   badgeText="Unique applicants"
                   icon={
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1605,8 +1752,8 @@ export default function RecruiterDashboard() {
                 <StatCard
                   label="Total Applications"
                   value={stats.totalApplications}
-                  accentColor="#8b5cf6"
-                  bgLight="#faedf2"
+                  accentColor="#0B6E6E"
+                  bgLight="#E6F4F3"
                   badgeText="Submitted applications"
                   icon={
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2112,15 +2259,21 @@ export default function RecruiterDashboard() {
                           <p className="font-semibold text-slate-900 dark:text-white">{candidate.name}</p>
                           <p className="text-xs text-slate-500">{candidate.appliedJobTitle || "Position not available"} · {candidate.matchScore ?? 0}% match · {candidate.recommendation || "No recommendation"}</p>
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            disabled={isSubmitting}
-                            onClick={() => void handleInterviewDecision(candidate, "approve")}
-                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                          >
-                            Approve interview
-                          </button>
+                        <div className="flex flex-wrap gap-2 items-center">
+                          {(candidate.matchScore ?? 0) <= 50 ? (
+                            <span className="rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                              Not Eligible (≤50%)
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() => void handleInterviewDecision(candidate, "approve")}
+                              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                            >
+                              Approve interview
+                            </button>
+                          )}
                           {(candidate.recommendation || "").toLowerCase().includes("not recommended") && (
                             <button
                               type="button"
@@ -2367,16 +2520,17 @@ export default function RecruiterDashboard() {
                     </select>
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Interview Duration (minutes)</label>
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">Interview Duration</label>
                     <input
                       type="number"
-                      min="5"
-                      max="180"
                       required
+                      min={1}
+                      max={180}
                       value={newInterviewDuration}
                       onChange={(e) => setNewInterviewDuration(e.target.value)}
                       className="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 outline-none"
                     />
+                    <p className="mt-1 text-xs text-slate-400">Recruiter-defined duration: 1-180 minutes</p>
                   </div>
                 </div>
 
@@ -2513,7 +2667,6 @@ export default function RecruiterDashboard() {
                       ["workMode", "Work mode"],
                       ["experience", "Experience level"],
                       ["expiryDate", "Expiry date"],
-                      ["interviewDuration", "Interview duration"],
                     ] as const).map(([field, label]) => (
                       <label key={field} className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                         {label}
@@ -2525,6 +2678,20 @@ export default function RecruiterDashboard() {
                         />
                       </label>
                     ))}
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Interview duration (minutes)
+                      <input
+                        type="number"
+                        min={1}
+                        max={180}
+                        value={(jobEditDraft.interviewDuration || "").match(/\d+/)?.[0] || ""}
+                        onChange={(event) => setJobEditDraft({
+                          ...jobEditDraft,
+                          interviewDuration: `${event.target.value} Mins`,
+                        })}
+                        className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-normal dark:border-slate-700 dark:bg-slate-900"
+                      />
+                    </label>
                   </div>
                   <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Job description
@@ -2688,10 +2855,10 @@ export default function RecruiterDashboard() {
             <section className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-800">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 id="conduct-interview-title" className="text-lg font-bold text-slate-900 dark:text-white">Conduct interview anyway</h2>
-                  <p className="mt-1 text-sm text-slate-500">This application is marked {selectedCandidate.recommendation || "not recommended"}. Scheduling will approve this interview and let the candidate proceed.</p>
+                  <h2 id="conduct-interview-title" className="text-lg font-bold text-slate-900 dark:text-white">Approve interview anyway</h2>
+                  <p className="mt-1 text-sm text-slate-500">This application is marked {selectedCandidate.recommendation || "conditional"}. Approving will allow the candidate to schedule or start their interview from their portal.</p>
                 </div>
-                <button type="button" onClick={() => setIsConductAnywayOpen(false)} aria-label="Close scheduling dialog" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700">×</button>
+                <button type="button" onClick={() => setIsConductAnywayOpen(false)} aria-label="Close approval dialog" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700">×</button>
               </div>
               <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-900">
                 <p className="font-semibold text-slate-900 dark:text-white">{selectedCandidate.name}</p>
@@ -2699,30 +2866,20 @@ export default function RecruiterDashboard() {
                 <p className="mt-2 text-slate-600 dark:text-slate-300">{selectedCandidate.appliedJobTitle || "Position not available"} · {selectedCandidate.company || "Company not available"}</p>
               </div>
               {formError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{formError}</p>}
-              <form onSubmit={handleScheduleInterview} className="mt-4 space-y-3">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Interview date and time
-                  <input
-                    type="datetime-local"
-                    required
-                    min={currentDateTime}
-                    value={scheduleDateTime}
-                    onChange={(event) => setScheduleDateTime(event.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
-                  />
-                </label>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Interview language
-                  <select value={scheduleLanguage} onChange={(event) => setScheduleLanguage(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
-                    <option value="English">English</option>
-                    <option value="Urdu">Urdu</option>
-                  </select>
-                </label>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setIsConductAnywayOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600">Cancel</button>
-                  <button type="submit" disabled={isSubmitting} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{isSubmitting ? "Scheduling..." : "Approve and schedule"}</button>
-                </div>
-              </form>
+              <div className="flex justify-end gap-2 pt-4">
+                <button type="button" onClick={() => setIsConductAnywayOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600">Cancel</button>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={async () => {
+                    await handleInterviewDecision(selectedCandidate, "approve");
+                    setIsConductAnywayOpen(false);
+                  }}
+                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {isSubmitting ? "Approving..." : "Approve interview"}
+                </button>
+              </div>
             </section>
           </div>
         )}
@@ -2979,43 +3136,39 @@ export default function RecruiterDashboard() {
 
                 {candidateDetailTab === "analysis" && !selectedCandidate.recruiterApprovedInterview &&
                   !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(selectedCandidate.status || "") && (
-                    <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
-                      {(selectedCandidate.recommendation || "").toLowerCase().includes("not recommended") && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
-                            setIsConductAnywayOpen(true);
-                          }}
-                          className="rounded-lg border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-800 dark:text-amber-300"
-                        >
-                          Conduct interview anyway
-                        </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
+                      {(selectedCandidate.matchScore ?? 0) <= 50 ? (
+                        <>
+                          <span className="mr-auto rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                            Not Eligible (Overall score ≤ 50% — cannot interview)
+                          </span>
+                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "decline")} className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300">Decline interview</button>
+                        </>
+                      ) : (
+                        <>
+                          {(selectedCandidate.recommendation || "").toLowerCase().includes("not recommended") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+                                setIsConductAnywayOpen(true);
+                              }}
+                              className="rounded-lg border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-800 dark:text-amber-300"
+                            >
+                              Conduct interview anyway
+                            </button>
+                          )}
+                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "decline")} className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300">Decline interview</button>
+                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "approve")} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve interview</button>
+                        </>
                       )}
-                      <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "decline")} className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300">Decline interview</button>
-                      <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "approve")} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve interview</button>
                     </div>
                   )}
 
                 {selectedCandidate.recruiterApprovedInterview &&
                   !["Interview Scheduled", "Interview Completed", "Interview In Progress"].includes(selectedCandidate.status || "") && (
-                    <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                      <h4 className="font-bold text-slate-900 dark:text-white">Schedule candidate interview</h4>
-                      <form onSubmit={handleScheduleInterview} className="mt-3 grid gap-3 sm:grid-cols-[1fr_180px_auto]">
-                        <input
-                          type="datetime-local"
-                          required
-                          min={currentDateTime}
-                          value={scheduleDateTime}
-                          onChange={(event) => setScheduleDateTime(event.target.value)}
-                          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
-                        />
-                        <select value={scheduleLanguage} onChange={(event) => setScheduleLanguage(event.target.value)} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
-                          <option value="English">English</option>
-                          <option value="Urdu">Urdu</option>
-                        </select>
-                        <button type="submit" disabled={isSubmitting} className="rounded-lg bg-[#0d6efd] px-4 py-2 font-semibold text-white disabled:opacity-50">{isSubmitting ? "Scheduling..." : "Schedule interview"}</button>
-                      </form>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/25 dark:text-emerald-300">
+                      <span className="font-bold">Interview Approved</span> — The candidate can now schedule or start their interview from their portal.
                     </div>
                   )}
 

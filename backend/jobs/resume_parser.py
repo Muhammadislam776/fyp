@@ -72,13 +72,16 @@ def extract_text_from_docx(file_obj) -> str:
 def extract_resume_text(uploaded_file) -> str:
     """
     Main entry point to extract text from an uploaded resume file.
-    Supports PDF (pdfplumber) and Word documents (python-docx).
+    Extracts text locally from PDF and Word documents. Images and scanned PDFs
+    are passed to the configured multimodal analyzer for text recognition.
     """
     if not uploaded_file:
         return ""
 
     file_name = getattr(uploaded_file, "name", "")
     ext = os.path.splitext(file_name)[1].lower()
+    if ext in {".jpg", ".jpeg", ".png", ".webp"}:
+        return ""
 
     # Read bytes so we can pass clean BytesIO stream
     try:

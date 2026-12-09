@@ -63,7 +63,7 @@ export default function ResultsPage() {
         </div>
       ) : completed.length === 0 ? (
         <div className="rounded-2xl border border-[#ebeef4] bg-white p-12 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ede9fe] text-[#5841ed]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E6F4F3] text-[#0B6E6E]">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
             </svg>
@@ -74,7 +74,7 @@ export default function ResultsPage() {
           </p>
           <Link
             href="/candidate/interviews"
-            className="mt-5 inline-block rounded-xl bg-[#5841ed] px-6 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#4833dd] transition"
+            className="mt-5 inline-block rounded-lg bg-[#0B6E6E] px-6 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition"
           >
             Check Scheduled Interviews
           </Link>
@@ -95,7 +95,7 @@ export default function ResultsPage() {
                 <div className="flex items-center gap-4">
                   <div className="text-right">
                     <p className="text-[10px] text-slate-400 font-semibold uppercase">Overall AI Score</p>
-                    <p className="text-2xl font-extrabold text-[#5841ed]">{item.overallScore || 70}%</p>
+                    <p className="text-2xl font-extrabold text-[#0B6E6E]">{item.overallScore || 70}%</p>
                   </div>
                 </div>
               </div>

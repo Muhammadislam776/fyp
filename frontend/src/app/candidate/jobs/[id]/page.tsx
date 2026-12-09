@@ -741,7 +741,7 @@ export default function JobDetailsPage() {
                     )}
                     {matchStep === "qualifications" && (
                       <>
-                        <span className="text-indigo-600 dark:text-indigo-400">📊</span>
+                        <span className="text-[#0B6E6E] dark:text-[#4FB3AD]">📊</span>
                         <span>Analyzing your qualifications...</span>
                       </>
                     )}
@@ -884,7 +884,7 @@ export default function JobDetailsPage() {
                 <div>
                   <input
                     type="file"
-                    accept=".pdf,.doc,.docx"
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) {

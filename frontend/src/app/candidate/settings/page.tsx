@@ -27,7 +27,7 @@ export default function CandidateSettingsPage() {
               type="checkbox"
               checked={emailUpdates}
               onChange={(e) => setEmailUpdates(e.target.checked)}
-              className="h-4 w-4 rounded-md accent-[#5841ed] cursor-pointer"
+              className="h-4 w-4 rounded-md accent-[#0B6E6E] cursor-pointer"
             />
           </label>
 
@@ -40,7 +40,7 @@ export default function CandidateSettingsPage() {
               type="checkbox"
               checked={interviewReminders}
               onChange={(e) => setInterviewReminders(e.target.checked)}
-              className="h-4 w-4 rounded-md accent-[#5841ed] cursor-pointer"
+              className="h-4 w-4 rounded-md accent-[#0B6E6E] cursor-pointer"
             />
           </label>
 
@@ -53,7 +53,7 @@ export default function CandidateSettingsPage() {
               type="checkbox"
               checked={aiSuggestions}
               onChange={(e) => setAiSuggestions(e.target.checked)}
-              className="h-4 w-4 rounded-md accent-[#5841ed] cursor-pointer"
+              className="h-4 w-4 rounded-md accent-[#0B6E6E] cursor-pointer"
             />
           </label>
         </div>

@@ -62,7 +62,7 @@ export default function NotificationsPage() {
         <button
           type="button"
           onClick={markAllAsRead}
-          className="text-xs font-semibold text-[#5841ed] hover:underline"
+          className="text-xs font-semibold text-[#0B6E6E] hover:text-[#095858] hover:underline"
         >
           Mark all as read
         </button>
@@ -73,14 +73,14 @@ export default function NotificationsPage() {
           <div
             key={n.id}
             className={`py-4 first:pt-0 last:pb-0 flex items-start justify-between gap-4 transition ${
-              !n.read ? "bg-violet-50/30 -mx-6 px-6 rounded-xl" : ""
+              !n.read ? "bg-[#E6F4F3]/60 -mx-6 px-6 rounded-xl" : ""
             }`}
           >
             <div className="flex items-start gap-3.5">
               <div
                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                   n.type === "interview"
-                    ? "bg-[#ede9fe] text-[#5841ed]"
+                    ? "bg-[#CCE9E7] text-[#095858]"
                     : n.type === "review"
                     ? "bg-[#e0f2fe] text-[#0284c7]"
                     : "bg-[#fef3c7] text-[#d97706]"
@@ -114,7 +114,7 @@ export default function NotificationsPage() {
 
             <Link
               href={n.link}
-              className="shrink-0 text-xs font-semibold text-[#5841ed] hover:underline"
+              className="shrink-0 text-xs font-semibold text-[#0B6E6E] hover:text-[#095858] hover:underline"
             >
               View &rarr;
             </Link>

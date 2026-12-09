@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 from .models import (
     JobOpening,
@@ -18,8 +20,24 @@ from .models import (
     ApiKey,
     JobTitle,
     Location,
+    Country,
+    City,
 )
 from .r2 import generate_presigned_url
+
+
+class CountrySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Country
+        fields = ["id", "name", "iso2"]
+
+
+class CitySerializer(serializers.ModelSerializer):
+    countryId = serializers.IntegerField(source="country_id", read_only=True)
+
+    class Meta:
+        model = City
+        fields = ["id", "name", "countryId", "state"]
 
 
 class ApplicationQuestionnaireSerializer(serializers.ModelSerializer):
@@ -275,9 +293,23 @@ class JobOpeningSerializer(serializers.ModelSerializer):
     technicalSkills = serializers.ListField(
         child=serializers.CharField(), source="technical_skills", required=False
     )
+    interviewQuestions = serializers.ListField(
+        child=serializers.CharField(max_length=500),
+        source="interview_questions",
+        required=False,
+        allow_empty=True,
+        max_length=12,
+    )
     preferredQualifications = serializers.ListField(
         child=serializers.CharField(), source="preferred_qualifications", required=False
     )
+
+    def validate_interviewDuration(self, value):
+        match = re.search(r"\d+", str(value or ""))
+        minutes = int(match.group()) if match else 0
+        if minutes < 1 or minutes > 180:
+            raise serializers.ValidationError("Interview duration must be between 1 and 180 minutes.")
+        return f"{minutes} Mins"
 
     class Meta:
         model = JobOpening
@@ -301,6 +333,7 @@ class JobOpeningSerializer(serializers.ModelSerializer):
             "responsibilities",
             "requiredQualifications",
             "technicalSkills",
+            "interviewQuestions",
             "preferredQualifications",
             "benefits",
             "created_at",
@@ -309,6 +342,10 @@ class JobOpeningSerializer(serializers.ModelSerializer):
 
 
 class CandidateApplicationSerializer(serializers.ModelSerializer):
+    countryId = serializers.IntegerField(source="country_id", read_only=True, allow_null=True)
+    cityId = serializers.IntegerField(source="city_id", read_only=True, allow_null=True)
+    countryName = serializers.SerializerMethodField()
+    cityName = serializers.SerializerMethodField()
     appliedJobId = serializers.CharField(source="job_id", read_only=True)
     appliedJobTitle = serializers.CharField(source="job.title", read_only=True)
     company = serializers.CharField(source="job.company", read_only=True)
@@ -333,6 +370,10 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
     skillsMissing = serializers.ListField(
         child=serializers.CharField(), source="skills_missing", required=False
     )
+    parsedData = serializers.JSONField(source="parsed_data", read_only=True)
+    interviewQuestions = serializers.ListField(
+        child=serializers.CharField(), source="interview_questions", read_only=True
+    )
     educationAnalysis = serializers.CharField(
         source="education_analysis", required=False, allow_blank=True
     )
@@ -350,11 +391,22 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
     experienceTitle = serializers.CharField(source="experience_title", required=False, allow_blank=True)
     experienceDesc = serializers.CharField(source="experience_desc", required=False, allow_blank=True)
     scheduledInterviewAt = serializers.DateTimeField(source="scheduled_interview_at", required=False, allow_null=True)
+    interviewStartedAt = serializers.DateTimeField(source="interview_started_at", required=False, allow_null=True)
+    interviewEndedAt = serializers.DateTimeField(source="interview_ended_at", required=False, allow_null=True)
+    retellCallId = serializers.CharField(source="retell_call_id", required=False, allow_blank=True)
+    didSessionId = serializers.CharField(source="did_session_id", required=False, allow_blank=True)
+    retellRecordingUrl = serializers.CharField(source="retell_recording_url", required=False, allow_blank=True)
     aiFeedback = serializers.CharField(source="ai_feedback", required=False, allow_blank=True)
     recruiterApprovedInterview = serializers.BooleanField(source="recruiter_approved_interview", required=False)
     canScheduleInterview = serializers.BooleanField(source="can_schedule_interview", read_only=True)
     questionnaire = ApplicationQuestionnaireSerializer(read_only=True)
     voluntaryDisclosure = VoluntaryDisclosureSerializer(source="voluntary_disclosure", read_only=True)
+
+    def get_countryName(self, obj):
+        return obj.country.name if obj.country_id and obj.country else ""
+
+    def get_cityName(self, obj):
+        return obj.city.name if obj.city_id and obj.city else ""
 
     def get_resumeDownloadUrl(self, obj):
         key = obj.resume_r2_key
@@ -372,6 +424,10 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
             "email",
             "phone",
             "location",
+            "countryId",
+            "cityId",
+            "countryName",
+            "cityName",
             "appliedJobId",
             "appliedJobTitle",
             "company",
@@ -405,12 +461,19 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
             "overallScore",
             "skillsMatched",
             "skillsMissing",
+            "parsedData",
+            "interviewQuestions",
             "educationAnalysis",
             "skillAnalysisText",
             "timeline",
             "screenshots",
             "transcript",
             "scheduledInterviewAt",
+            "interviewStartedAt",
+            "interviewEndedAt",
+            "retellCallId",
+            "didSessionId",
+            "retellRecordingUrl",
             "recruiterApprovedInterview",
             "canScheduleInterview",
             "aiFeedback",

@@ -38,8 +38,8 @@ export default function SmartHireLogo({
     theme === "dark"
       ? "text-white"
       : theme === "light"
-      ? "text-[#0B1220]"
-      : "text-[#0B1220] dark:text-white";
+      ? "text-[#222629]"
+      : "text-[#222629] dark:text-white";
 
   return (
     <span
@@ -65,8 +65,8 @@ export default function SmartHireLogo({
             y2="58"
             gradientUnits="userSpaceOnUse"
           >
-            <stop offset="0%" stopColor="#2563EB" />
-            <stop offset="100%" stopColor="#06B6D4" />
+            <stop offset="0%" stopColor="#0B6E6E" />
+            <stop offset="100%" stopColor="#4FB3AD" />
           </linearGradient>
         </defs>
         <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${badgeGradId})`} />
@@ -85,8 +85,8 @@ export default function SmartHireLogo({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="44.5" cy="17.5" r="4.5" fill="#0B1220" stroke="#FFFFFF" strokeWidth="2" />
-        <circle cx="44.5" cy="17.5" r="1.6" fill="#06B6D4" />
+        <circle cx="44.5" cy="17.5" r="4.5" fill="#0B1726" stroke="#FFFFFF" strokeWidth="2" />
+        <circle cx="44.5" cy="17.5" r="1.6" fill="#F59E0B" />
       </svg>
 
       {variant === "full" && (
@@ -94,7 +94,7 @@ export default function SmartHireLogo({
           <span className={`${TEXT_SIZES[size]} font-extrabold tracking-tight leading-none`}>
             <span className={smartTextClass}>Smart</span>
             <span
-              className="bg-gradient-to-r from-[#2563EB] to-[#06B6D4] bg-clip-text text-transparent"
+              className="bg-gradient-to-r from-[#0B6E6E] to-[#4FB3AD] bg-clip-text text-transparent"
               data-gradient-id={textGradId}
             >
               Hire

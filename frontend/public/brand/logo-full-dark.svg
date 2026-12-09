@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" width="240" height="64" fill="none" role="img" aria-label="SmartHire logo">
   <defs>
     <linearGradient id="sh-full-dark-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#06B6D4" />
+      <stop offset="0%" stop-color="#61892F" />
+      <stop offset="100%" stop-color="#86C232" />
     </linearGradient>
     <linearGradient id="sh-full-dark-text" x1="145" y1="16" x2="225" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#3B82F6" />
-      <stop offset="100%" stop-color="#22D3EE" />
+      <stop offset="0%" stop-color="#61892F" />
+      <stop offset="100%" stop-color="#86C232" />
     </linearGradient>
   </defs>
   <rect x="4" y="8" width="48" height="48" rx="14" fill="url(#sh-full-dark-bg)" />
@@ -19,7 +19,7 @@
     stroke-linejoin="round"
   />
   <path d="M22.5 28.5L26.5 32.5L34.5 24" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="39.5" cy="19.5" r="3.8" fill="#0B1220" stroke="#FFFFFF" stroke-width="1.8" />
-  <circle cx="39.5" cy="19.5" r="1.4" fill="#06B6D4" />
+  <circle cx="39.5" cy="19.5" r="3.8" fill="#222629" stroke="#FFFFFF" stroke-width="1.8" />
+  <circle cx="39.5" cy="19.5" r="1.4" fill="#86C232" />
   <text x="64" y="42" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.8" fill="#FFFFFF">Smart<tspan fill="url(#sh-full-dark-text)">Hire</tspan></text>
 </svg>

@@ -148,12 +148,12 @@ Decomposes Process 3.0 (Resume Processing) and Process 4.0 (Interview Orchestrat
 \section{Data Design}
 
 \subsection{Entity Relationship Diagram (ERD)}
-The logical data model enforces relational integrity using primary keys, foreign keys, and cascading rules across all entities.
+The logical data model enforces relational integrity across \textbf{26 active PostgreSQL tables} (3 in \texttt{accounts} and 23 in \texttt{jobs}). The abstract base model \texttt{OrgScoped} is not persisted as a separate table; it supplies the indexed \texttt{organization\_id} column to eight multi-tenant tables (\texttt{jobs\_jobpost}, \texttt{jobs\_candidateinfo}, \texttt{jobs\_applicationquestionnaire}, \texttt{jobs\_voluntarydisclosure}, \texttt{jobs\_application}, \texttt{jobs\_interview}, \texttt{jobs\_didechosession}, and \texttt{jobs\_organizationsubscription}).
 
 \begin{figure}[htbp]
     \centering
-    \fbox{\parbox{0.85\textwidth}{\centering \textbf{[Figure 4.4: Entity Relationship Diagram (ERD)]}\\[0.5em]
-    \textit{Illustrates User (1:1 with profiles, 1:N with jobs and applications), JobOpening (1:N with applications), and CandidateApplication (1:N with InterviewAnswer).}}}
+    \fbox{\parbox{0.92\textwidth}{\centering \textbf{[Figure 4.4: Entity Relationship Diagram (ERD)]}\\[0.5em]
+    \textit{Illustrates all 26 active PostgreSQL tables: Identity (\texttt{accounts\_user} 1:1 with profiles, 1:N with \texttt{jobs\_jobopening} and \texttt{jobs\_candidateapplication}), Locations (\texttt{countries} 1:N \texttt{cities}), Multi-Tenant Recruitment (\texttt{jobs\_candidateinfo} \& \texttt{jobs\_jobpost} 1:N \texttt{jobs\_application} 1:1 \texttt{jobs\_interview}, \texttt{jobs\_applicationquestionnaire}, \texttt{jobs\_voluntarydisclosure}), Interview \& AI Media (\texttt{jobs\_interview} 1:N questions/invitations/D-ID Echo sessions and 1:1 transcript/result; \texttt{jobs\_interviewresult} 1:N images), Subscriptions (\texttt{jobs\_plan} 1:N features/subscriptions 1:1 \texttt{jobs\_apikey}), and Candidate Portal Answers (\texttt{jobs\_candidateapplication} 1:N \texttt{jobs\_interviewanswer}).}}}
     \caption{Entity Relationship Diagram of the Database}
     \label{fig:erd_diagram}
 \end{figure}
@@ -161,8 +161,8 @@ The logical data model enforces relational integrity using primary keys, foreign
 \subsection{Database Architecture}
 The data tier is engineered as a hybrid persistence architecture:
 \begin{enumerate}
-    \item \textbf{PostgreSQL 16 Relational Engine:} Houses structured entities, indexes, and JSONB fields for audit timelines and dialogue transcripts.
-    \item \textbf{Cloudflare R2 Object Store:} S3-compatible cloud storage bucket (\texttt{ai-interview-recording}) storing heavy binary artifacts with zero egress costs.
+    \item \textbf{PostgreSQL Relational Engine:} Houses all 26 active tables, composite indexes, unique constraints, and \texttt{JSONB} columns for structured AI outputs, timelines, and dialogue transcripts. External services (Retell AI, D-ID Echo, Clerk, Gemini) are represented solely through integration identifiers and encrypted session tokens (\texttt{retell\_call\_id}, \texttt{did\_session\_id}, \texttt{DIDEchoSession.encrypted\_echo\_token}).
+    \item \textbf{Cloudflare R2 Object Store:} S3-compatible bucket (\texttt{ai-interview-recording}) storing resumes, profile avatars, and interview audio/video recordings via presigned URLs.
 \end{enumerate}
 
 \section{Database Schema Diagram and Data Dictionary}
@@ -171,106 +171,141 @@ The data tier is engineered as a hybrid persistence architecture:
 
 \begin{table}[htbp]
 \centering
-\caption{Data Dictionary -- User Table (\texttt{accounts\_user})}
-\begin{tabular}{|l|l|l|p{6cm}|}
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Data Dictionary -- Identity and Profile Tables (\texttt{accounts\_*})}
+\begin{tabular}{|p{3.5cm}|p{2.3cm}|p{3.0cm}|p{5.0cm}|}
 \hline
-\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
-\texttt{id} & BigInt & PK, Auto-increment & Unique user identifier \\ \hline
-\texttt{email} & VarChar & 254, Unique, Not Null & Official user login email \\ \hline
-\texttt{password} & VarChar & 128, Not Null & Hashed password (PBKDF2/SHA-256) \\ \hline
-\texttt{full\_name} & VarChar & 150, Blank & Full name of the user \\ \hline
-\texttt{role} & VarChar & 20, Choices & User role (\texttt{admin}, \texttt{recruiter}, \texttt{candidate}) \\ \hline
-\texttt{recruiter\_status} & VarChar & 20, Choices & Recruiter status (\texttt{none}, \texttt{pending}, \texttt{approved}) \\ \hline
-\texttt{is\_active} & Boolean & Default True & Account operational status \\ \hline
-\texttt{date\_joined} & DateTime & Auto now add & Account registration timestamp \\ \hline
+\textbf{Table / Field} & \textbf{Data Type} & \textbf{Key / Constraint} & \textbf{Description} \\ \hline
+\texttt{accounts\_user.id} & BigInt & PK, Auto & Unique user identifier \\ \hline
+\texttt{accounts\_user.email} & VarChar(254) & Unique, Not Null & Login email (\texttt{USERNAME\_FIELD}) \\ \hline
+\texttt{accounts\_user.password} & VarChar(128) & Not Null & PBKDF2/SHA-256 password hash \\ \hline
+\texttt{accounts\_user.full\_name} & VarChar(150) & Blank & User display full name \\ \hline
+\texttt{accounts\_user.role} & VarChar(20) & Null, Choices & \texttt{recruiter}, \texttt{candidate}, \texttt{admin} \\ \hline
+\texttt{accounts\_user.recruiter\_status} & VarChar(20) & Default \texttt{'none'} & \texttt{none}, \texttt{pending}, \texttt{approved}, \texttt{rejected} \\ \hline
+\texttt{accounts\_user.recruiter\_reviewed\_by\_id} & BigInt & FK $\to$ \texttt{accounts\_user.id} & Admin reviewer (nullable, \texttt{SET NULL}) \\ \hline
+\texttt{accounts\_user.is\_active / is\_staff / is\_superuser} & Boolean & Not Null & Standard Django auth flags \\ \hline
+\texttt{accounts\_candidateprofile.user\_id} & BigInt & O2O $\to$ \texttt{accounts\_user.id} & Candidate profile (\texttt{phone}, \texttt{location}, \texttt{education}, \texttt{skills}, \texttt{experience}, \texttt{avatar\_r2\_key}, \texttt{avatar\_url}) \\ \hline
+\texttt{accounts\_recruiterprofile.user\_id} & BigInt & O2O $\to$ \texttt{accounts\_user.id} & Recruiter profile (\texttt{company\_name}, \texttt{designation}, \texttt{company\_website}, \texttt{contact\_number}, \texttt{avatar\_r2\_key}) \\ \hline
 \end{tabular}
 \label{tab:user_table}
 \end{table}
 
 \begin{table}[htbp]
 \centering
-\caption{Data Dictionary -- Job Opening Table (\texttt{jobs\_jobopening})}
-\begin{tabular}{|l|l|l|p{6cm}|}
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Data Dictionary -- Locations and Global Catalogs}
+\begin{tabular}{|p{3.5cm}|p{2.3cm}|p{3.0cm}|p{5.0cm}|}
 \hline
-\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
-\texttt{id} & VarChar & 64, PK (\texttt{job-xxxxxxxx}) & Unique job identifier \\ \hline
-\texttt{title} & VarChar & 200, Not Null & Requisition designation \\ \hline
-\texttt{company} & VarChar & 150, Not Null & Hiring company name \\ \hline
-\texttt{department} & VarChar & 150, Default 'Engineering' & Corporate department \\ \hline
-\texttt{employment\_type} & VarChar & 50, Default 'Full Time' & Employment mode \\ \hline
-\texttt{interview\_duration}& VarChar & 50, Default '5 minutes' & Dictates question count (5 vs. 10) \\ \hline
-\texttt{technical\_skills} & JSONB & Default \texttt{[]} & Required skill inventory \\ \hline
-\texttt{created\_by\_id} & BigInt & FK $\to$ \texttt{accounts\_user.id} & Sponsoring recruiter \\ \hline
+\textbf{Table / Field} & \textbf{Data Type} & \textbf{Key / Constraint} & \textbf{Description} \\ \hline
+\texttt{countries.id} & BigInt & PK, Auto & Country record identifier \\ \hline
+\texttt{countries.name} & VarChar(150) & Indexed, Not Null & Country display name \\ \hline
+\texttt{countries.iso2 / iso3} & VarChar(2/3) & \texttt{iso2} Unique, Indexed & ISO country codes \\ \hline
+\texttt{countries.phone\_code / aliases} & VarChar(32/255) & Blank & Dialing code and search aliases \\ \hline
+\texttt{cities.id} & BigInt & PK, Auto & City record identifier \\ \hline
+\texttt{cities.country\_id} & BigInt & FK $\to$ \texttt{countries.id} & Parent country (\texttt{CASCADE}) \\ \hline
+\texttt{cities.name / state} & VarChar(150) & Unique w/ \texttt{country\_id}, Indexed & City name and state/province \\ \hline
+\texttt{cities.latitude / longitude} & Numeric(10,7) & Nullable & Geographic coordinates \\ \hline
+\texttt{jobs\_jobtitle} & BigInt PK & \texttt{title} Unique & Global job title catalog (\texttt{department}, \texttt{seniority}, \texttt{normalized}) \\ \hline
+\texttt{jobs\_location} & BigInt PK & Unique (\texttt{country}, \texttt{area}) & Legacy location lookup (\texttt{country}, \texttt{area}, \texttt{normalized}) \\ \hline
 \end{tabular}
-\label{tab:job_table}
+\label{tab:location_table}
 \end{table}
 
 \begin{table}[htbp]
 \centering
-\caption{Data Dictionary -- Candidate Application Table (\texttt{jobs\_candidateapplication})}
-\begin{tabular}{|l|l|l|p{6cm}|}
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Data Dictionary -- Multi-Tenant Recruitment (\texttt{OrgScoped})}
+\begin{tabular}{|p{3.6cm}|p{2.2cm}|p{3.0cm}|p{5.0cm}|}
 \hline
-\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
-\texttt{id} & VarChar & 64, PK (\texttt{cand-xxxxxxxx}) & Unique application identifier \\ \hline
-\texttt{job\_id} & VarChar & 64, FK $\to$ \texttt{JobOpening.id} & Associated job opening \\ \hline
-\texttt{candidate\_id} & BigInt & FK $\to$ \texttt{User.id} & Applicant user record \\ \hline
-\texttt{name} & VarChar & 150, Not Null & Candidate full name \\ \hline
-\texttt{status} & VarChar & 50, Default 'Application Submitted'& Pipeline stage \\ \hline
-\texttt{match\_score} & Integer & Range: 0--100 & Overall Gemini ATS Match Score \\ \hline
-\texttt{skills\_match\_score}& Integer & Range: 0--100 & Technical Skills Alignment Score \\ \hline
-\texttt{experience\_match\_score}& Integer & Range: 0--100 & Experience Alignment Score \\ \hline
-\texttt{education\_match\_score} & Integer & Range: 0--100 & Education Qualification Score \\ \hline
-\texttt{overall\_score} & Integer & Range: 0--100 & Final evaluated interview score \\ \hline
-\texttt{scheduled\_interview\_at}& DateTime & Nullable & Scheduled interview timestamp \\ \hline
-\texttt{resume\_r2\_key} & VarChar & 500, Blank & Cloudflare R2 object path for resume \\ \hline
-\texttt{transcript} & JSONB & Default \texttt{[]} & Real-time chat dialogue archive \\ \hline
+\textbf{Table / Field} & \textbf{Data Type} & \textbf{Key / Constraint} & \textbf{Description} \\ \hline
+\texttt{jobs\_jobpost} & BigInt PK & Indexed \texttt{organization\_id} & Multi-tenant job post (\texttt{company\_name}, \texttt{job\_title}, \texttt{interview\_duration}, \texttt{jd\_type}, \texttt{recruiter\_questions} JSONB, \texttt{is\_active}) \\ \hline
+\texttt{jobs\_candidateinfo} & BigInt PK & Unique (\texttt{organization\_id}, \texttt{email}) & Candidate contact, \texttt{resume}, \texttt{resume\_text}, \texttt{parsed\_data} JSONB \\ \hline
+\texttt{jobs\_applicationquestionnaire} & BigInt PK & Indexed \texttt{organization\_id} & \texttt{right\_to\_work\_uk\_ie}, \texttt{communication\_preference} \\ \hline
+\texttt{jobs\_voluntarydisclosure} & BigInt PK & Indexed \texttt{organization\_id} & EEO diversity fields (\texttt{age\_band}, \texttt{disability}, \texttt{ethnicity\_group}, \texttt{religion\_or\_belief}, \texttt{sex}, \texttt{sexual\_orientation}) \\ \hline
+\texttt{jobs\_application.candidate\_id} & BigInt & FK $\to$ \texttt{jobs\_candidateinfo.id} & Applicant (\texttt{CASCADE}) \\ \hline
+\texttt{jobs\_application.job\_post\_id} & BigInt & FK $\to$ \texttt{jobs\_jobpost.id} & Target job post; unique w/ \texttt{candidate\_id} \\ \hline
+\texttt{jobs\_application.questionnaire\_id} & BigInt & O2O $\to$ \texttt{jobs\_applicationquestionnaire.id} & Linked questionnaire (\texttt{SET NULL}) \\ \hline
+\texttt{jobs\_application.voluntary\_disclosure\_id} & BigInt & O2O $\to$ \texttt{jobs\_voluntarydisclosure.id} & Linked diversity form (\texttt{SET NULL}) \\ \hline
+\texttt{jobs\_application.similarity\_score} & Double & Nullable & Resume compatibility score and \texttt{compatibility\_analysis} JSONB \\ \hline
 \end{tabular}
-\label{tab:app_table}
+\label{tab:org_recruitment_table}
 \end{table}
 
 \begin{table}[htbp]
 \centering
-\caption{Data Dictionary -- Interview Answer Table (\texttt{jobs\_interviewanswer})}
-\begin{tabular}{|l|l|l|p{6cm}|}
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Data Dictionary -- Interview, AI Media, and Subscription Tables}
+\begin{tabular}{|p{3.6cm}|p{2.2cm}|p{3.0cm}|p{5.0cm}|}
 \hline
-\textbf{Field Name} & \textbf{Data Type} & \textbf{Size / Constraint} & \textbf{Description} \\ \hline
-\texttt{id} & BigInt & PK, Auto-increment & Answer record identifier \\ \hline
-\texttt{application\_id} & VarChar & 64, FK $\to$ \texttt{Application.id} & Linked application \\ \hline
-\texttt{question\_id} & VarChar & 150, Not Null & Question identity string \\ \hline
-\texttt{transcript} & Text & Blank & Verbal answer transcript text \\ \hline
-\texttt{recording\_object\_key}& VarChar & 500, Blank & Cloudflare R2 video chunk key \\ \hline
-\texttt{recording\_size} & BigInt & Nullable & Video file size in bytes \\ \hline
-\texttt{upload\_status} & VarChar & 20, Choices & Upload state (\texttt{pending}, \texttt{uploaded}) \\ \hline
+\textbf{Table / Field} & \textbf{Data Type} & \textbf{Key / Constraint} & \textbf{Description} \\ \hline
+\texttt{jobs\_interview.application\_id} & BigInt & O2O $\to$ \texttt{jobs\_application.id} & Interview state (\texttt{status}, \texttt{scheduled\_start/end}, \texttt{retell\_call\_id} Unique, \texttt{forced}) \\ \hline
+\texttt{jobs\_didechosession} & BigInt PK & \texttt{session\_id} \& \texttt{bridge\_token\_hash} Unique & LiveKit D-ID Echo credentials (\texttt{interview\_id} FK, \texttt{candidate\_application\_id} FK, \texttt{retell\_call\_id}, \texttt{encrypted\_echo\_token}) \\ \hline
+\texttt{jobs\_interviewquestion} & BigInt PK & FK $\to$ \texttt{jobs\_interview.id} & Ordered questions (Unique \texttt{interview\_id}, \texttt{order}) \\ \hline
+\texttt{jobs\_interviewinvitation} & BigInt PK & FK $\to$ \texttt{jobs\_interview.id} & One-time \texttt{token} (Unique), \texttt{expires\_at}, \texttt{used\_at}, \texttt{is\_active} \\ \hline
+\texttt{jobs\_interviewtranscript} & BigInt PK & O2O $\to$ \texttt{jobs\_interview.id} & \texttt{text\_version} and \texttt{json\_version} JSONB \\ \hline
+\texttt{jobs\_interviewresult} & BigInt PK & O2O $\to$ \texttt{jobs\_interview.id} & \texttt{overall\_score} (Double) and \texttt{recommendation} \\ \hline
+\texttt{jobs\_interviewresultimage} & BigInt PK & FK $\to$ \texttt{jobs\_interviewresult.id} & Proctoring/result snapshot \texttt{image} and \texttt{uploaded\_at} \\ \hline
+\texttt{jobs\_plan / jobs\_planfeature} & BigInt PK & \texttt{Plan.name} Unique & Subscription tiers and \texttt{feature\_key/value} pairs \\ \hline
+\texttt{jobs\_organizationsubscription} & BigInt PK & FK $\to$ \texttt{jobs\_plan.id} & Partial unique active plan per \texttt{organization\_id} \\ \hline
+\texttt{jobs\_apikey} & BigInt PK & O2O $\to$ \texttt{jobs\_organizationsubscription.id} & Unique \texttt{sk\_live\_...} key and \texttt{expires\_at} \\ \hline
 \end{tabular}
-\label{tab:answer_table}
+\label{tab:interview_sub_table}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Data Dictionary -- Core Portal Tables (\texttt{jobs\_jobopening}, \texttt{jobs\_candidateapplication}, \texttt{jobs\_interviewanswer})}
+\begin{tabular}{|p{3.6cm}|p{2.2cm}|p{3.0cm}|p{5.0cm}|}
+\hline
+\textbf{Table / Field} & \textbf{Data Type} & \textbf{Key / Constraint} & \textbf{Description} \\ \hline
+\texttt{jobs\_jobopening.id} & VarChar(64) & PK (\texttt{job-xxxxxxxx}) & Job opening identifier \\ \hline
+\texttt{jobs\_jobopening.title / company} & VarChar(200/150)& Not Null & Job title and company name \\ \hline
+\texttt{jobs\_jobopening.technical\_skills} & JSONB & Default \texttt{[]} & Required skills (\texttt{interview\_questions}, \texttt{responsibilities}, \texttt{benefits} JSONB) \\ \hline
+\texttt{jobs\_jobopening.created\_by\_id} & BigInt & FK $\to$ \texttt{accounts\_user.id} & Creator recruiter (\texttt{SET NULL}) \\ \hline
+\texttt{jobs\_candidateapplication.id} & VarChar(64) & PK (\texttt{cand-xxxxxxxx}) & Candidate application identifier \\ \hline
+\texttt{jobs\_candidateapplication.job\_id} & VarChar(64) & FK $\to$ \texttt{jobs\_jobopening.id} & Target job opening (\texttt{CASCADE}) \\ \hline
+\texttt{jobs\_candidateapplication.candidate\_id} & BigInt & FK $\to$ \texttt{accounts\_user.id} & Applicant user (\texttt{SET NULL}) \\ \hline
+\texttt{jobs\_candidateapplication.country\_id / city\_id} & BigInt & FK $\to$ \texttt{countries} / \texttt{cities} & Validated candidate location (\texttt{SET NULL}) \\ \hline
+\texttt{jobs\_candidateapplication.*\_score} & Integer & Default \texttt{0} & \texttt{match\_score}, \texttt{skills\_match\_score}, \texttt{experience\_match\_score}, \texttt{education\_match\_score}, \texttt{overall\_score} \\ \hline
+\texttt{jobs\_candidateapplication.retell\_call\_id / did\_session\_id} & VarChar(128) & \texttt{retell\_call\_id} Indexed & Live voice/avatar session tracking and \texttt{retell\_recording\_url} \\ \hline
+\texttt{jobs\_candidateapplication.resume\_r2\_key} & VarChar(500) & Blank & Cloudflare R2 resume key and \texttt{transcript}/\texttt{timeline}/\texttt{parsed\_data} JSONB \\ \hline
+\texttt{jobs\_interviewanswer.application\_id} & VarChar(64) & FK $\to$ \texttt{jobs\_candidateapplication.id} & Unique with \texttt{question\_id} (\texttt{unique\_interview\_answer\_question}) \\ \hline
+\texttt{jobs\_interviewanswer.recording\_object\_key} & VarChar(500) & Blank & R2 key, \texttt{recording\_size}, \texttt{upload\_status}, \texttt{transcript} \\ \hline
+\end{tabular}
+\label{tab:core_portal_table}
 \end{table}
 
 \section{Database Tables and Collections}
 
 \subsection{User Collection / Table}
-Stores authentication identities, encrypted password hashes, and links to specialized \texttt{CandidateProfile} and \texttt{RecruiterProfile} instances.
+Stores authentication identities (\texttt{accounts\_user}), PBKDF2/SHA-256 password hashes, recruiter approval metadata, and One-to-One links to \texttt{accounts\_candidateprofile} and \texttt{accounts\_recruiterprofile}.
 
 \subsection{Core Data Collection}
-Encapsulates \texttt{JobOpening}, \texttt{CandidateApplication}, and \texttt{InterviewAnswer}. Enforces strict data consistency through Django ORM validation.
+Encompasses 26 active relational tables across candidate/recruiter profiles, location hierarchies (\texttt{countries}, \texttt{cities}), multi-tenant recruitment (\texttt{jobs\_jobpost}, \texttt{jobs\_candidateinfo}, \texttt{jobs\_application}), interview orchestration (\texttt{jobs\_interview}, \texttt{jobs\_didechosession}, \texttt{jobs\_interviewquestion}, \texttt{jobs\_interviewtranscript}, \texttt{jobs\_interviewresult}), subscriptions (\texttt{jobs\_plan}, \texttt{jobs\_organizationsubscription}, \texttt{jobs\_apikey}), and candidate portal records (\texttt{jobs\_jobopening}, \texttt{jobs\_candidateapplication}, \texttt{jobs\_interviewanswer}).
 
 \subsection{Relationships Between Tables}
 \begin{itemize}
-    \item One-to-One (1:1): \texttt{User} $\leftrightarrow$ \texttt{CandidateProfile}; \texttt{User} $\leftrightarrow$ \texttt{RecruiterProfile}.
-    \item One-to-Many (1:N): \texttt{User} $\to$ \texttt{JobOpening}; \texttt{JobOpening} $\to$ \texttt{CandidateApplication}; \texttt{CandidateApplication} $\to$ \texttt{InterviewAnswer}.
+    \item \textbf{One-to-One (1:1):} \texttt{User} $\leftrightarrow$ \texttt{CandidateProfile}, \texttt{RecruiterProfile}; \texttt{Application} $\leftrightarrow$ \texttt{Interview}, \texttt{ApplicationQuestionnaire}, \texttt{VoluntaryDisclosure}; \texttt{CandidateApplication} $\leftrightarrow$ \texttt{ApplicationQuestionnaire}, \texttt{VoluntaryDisclosure}; \texttt{Interview} $\leftrightarrow$ \texttt{InterviewTranscript}, \texttt{InterviewResult}; \texttt{OrganizationSubscription} $\leftrightarrow$ \texttt{ApiKey}.
+    \item \textbf{One-to-Many (1:N):} \texttt{Country} $\to$ \texttt{City}, \texttt{CandidateApplication}; \texttt{City} $\to$ \texttt{CandidateApplication}; \texttt{User} $\to$ \texttt{JobOpening}, \texttt{CandidateApplication}; \texttt{JobOpening} $\to$ \texttt{CandidateApplication}; \texttt{CandidateApplication} $\to$ \texttt{InterviewAnswer}, \texttt{DIDEchoSession}; \texttt{CandidateInfo} $\to$ \texttt{Application}; \texttt{JobPost} $\to$ \texttt{Application}; \texttt{Interview} $\to$ \texttt{InterviewQuestion}, \texttt{InterviewInvitation}, \texttt{DIDEchoSession}; \texttt{InterviewResult} $\to$ \texttt{InterviewResultImage}; \texttt{Plan} $\to$ \texttt{PlanFeature}, \texttt{OrganizationSubscription}.
 \end{itemize}
 
 \subsection{Security and Data Integrity}
 \begin{itemize}
-    \item \textbf{Cryptographic Hashing:} Passwords hashed with salt via PBKDF2/SHA-256.
-    \item \textbf{Presigned Cloudflare R2 URLs:} Direct storage credentials are never exposed; media streams use time-limited presigned URLs (TTL 3600s).
-    \item \textbf{Anti-Tampering Constraints:} Composite constraint \texttt{unique\_interview\_answer\_question} prevents overwriting recorded answers.
+    \item \textbf{Cryptographic Hashing \& Token Encryption:} User passwords use PBKDF2/SHA-256; D-ID Echo tokens are Fernet-encrypted (\texttt{encrypted\_echo\_token}) and WebSocket bridge tokens are stored as SHA-256 hashes (\texttt{bridge\_token\_hash}).
+    \item \textbf{Presigned Cloudflare R2 URLs:} Direct storage credentials are never exposed; resumes, avatars, and recordings use time-limited presigned URLs.
+    \item \textbf{Unique & Referential Constraints:} Composite constraints (\texttt{uniq\_candidate\_email\_per\_org}, \texttt{uniq\_city\_country\_name\_state}, \texttt{uniq\_active\_subscription\_per\_org}, \texttt{unique\_interview\_answer\_question}) enforce data integrity.
 \end{itemize}
 
 \subsection{Scalability Considerations}
 \begin{itemize}
     \item \textbf{Zero Database Bloat:} All large binary media files are routed to Cloudflare R2.
-    \item \textbf{Stateless API Architecture:} REST endpoints scale horizontally behind Gunicorn and Nginx.
-    \item \textbf{Database Indexing:} Foreign keys, unique email constraints, and query filters are indexed in PostgreSQL.
+    \item \textbf{Indexed Queries:} Composite indexes on \texttt{(organization\_id, created\_at)}, \texttt{(country\_id, name)}, \texttt{retell\_call\_id}, and \texttt{status} optimize high-volume queries in PostgreSQL.
 \end{itemize}
 
 \section{Chapter Summary}

@@ -106,7 +106,7 @@ export default function AdminRecruitersPage() {
 
       {/* Toast Alert */}
       {toast && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-xs font-bold text-[#4338ca] flex items-center justify-between shadow-xs">
+        <div className="rounded-2xl border border-[#4FB3AD]/40 bg-[#E6F4F3] p-4 text-xs font-bold text-[#095858] flex items-center justify-between shadow-xs">
           <span>{toast}</span>
           <button
             type="button"
@@ -136,7 +136,7 @@ export default function AdminRecruitersPage() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                   isActive
-                    ? "bg-[#4338ca] text-white shadow-xs"
+                    ? "bg-[#0B6E6E] text-white shadow-xs"
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
@@ -159,7 +159,7 @@ export default function AdminRecruitersPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by recruiter or company..."
-            className="w-full rounded-xl border border-slate-200 bg-[#f8f9fd] py-2 pl-9 pr-4 text-xs text-slate-800 outline-none focus:border-[#4338ca] focus:bg-white"
+            className="w-full rounded-lg border border-slate-200 bg-[#f8f9fd] py-2 pl-9 pr-4 text-xs text-slate-800 outline-none focus:border-[#0E8A85] focus:bg-white"
           />
         </div>
       </div>
@@ -192,7 +192,7 @@ export default function AdminRecruitersPage() {
                 <div key={recruiter.id} className="grid grid-cols-12 py-4 items-center gap-2 min-w-[800px]">
                   {/* Recruiter & Company */}
                   <div className="col-span-3 flex items-center gap-3 min-w-0">
-                    <div className="h-10 w-10 rounded-xl bg-[#4338ca] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                    <div className="h-10 w-10 rounded-xl bg-[#0B6E6E] text-white flex items-center justify-center font-bold text-sm shrink-0">
                       {recruiter.company_name ? recruiter.company_name[0].toUpperCase() : "R"}
                     </div>
                     <div className="min-w-0">
@@ -215,7 +215,7 @@ export default function AdminRecruitersPage() {
                           href={recruiter.company_website}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[#4338ca] underline truncate"
+                          className="text-[#0B6E6E] hover:text-[#095858] underline truncate"
                         >
                           Website
                         </a>

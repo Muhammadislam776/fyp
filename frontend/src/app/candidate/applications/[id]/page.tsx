@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authenticatedFetch } from "@/lib/auth";
 import { canCandidateScheduleInterview } from "@/lib/interviewEligibility";
 
@@ -56,6 +56,13 @@ type ApplicationDetail = {
   recruiterApprovedInterview?: boolean;
   canScheduleInterview?: boolean;
   skills?: string[];
+  skillsMatched?: string[];
+  skillsMissing?: string[];
+  skillAnalysisText?: string;
+  educationAnalysis?: string;
+  screenshots?: string[];
+  interviewEndedAt?: string | null;
+  transcript?: Array<{ speaker?: string; role?: string; text?: string; content?: string; timestamp?: string }>;
   timeline?: TimelineItem[];
 };
 
@@ -65,7 +72,12 @@ export default function ApplicationDetailPage() {
 
   const [application, setApplication] = useState<ApplicationDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"candidate" | "job">("candidate");
+  const [activeTab, setActiveTab] = useState<"analysis" | "candidate" | "job" | "results">("analysis");
+  const [showSkillsAnalysis, setShowSkillsAnalysis] = useState(true);
+  const [showExperienceAnalysis, setShowExperienceAnalysis] = useState(true);
+  const [showEducationAnalysis, setShowEducationAnalysis] = useState(true);
+  const [enlargedScreenshot, setEnlargedScreenshot] = useState<{ src: string; index: number } | null>(null);
+  const transcriptContainerRef = useRef<HTMLDivElement | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -158,11 +170,18 @@ export default function ApplicationDetailPage() {
           educationInstitute: data.educationInstitute || "University Graduate",
           experienceTitle: data.experienceTitle || `${data.name || "Candidate"} - ${data.appliedJobTitle || "Applicant"}`,
           experienceDesc: data.experienceDesc || data.skillAnalysisText || "Verified profile through AI resume screening.",
-          skills: data.skillsMatched && data.skillsMatched.length > 0 ? data.skillsMatched : (data.jobTechnicalSkills || []),
+          skills: Array.isArray(data.skillsMatched) ? data.skillsMatched : [],
+          skillsMatched: Array.isArray(data.skillsMatched) ? data.skillsMatched : [],
+          skillsMissing: Array.isArray(data.skillsMissing) ? data.skillsMissing : [],
+          skillAnalysisText: data.skillAnalysisText || "",
+          educationAnalysis: data.educationAnalysis || "",
+          screenshots: Array.isArray(data.screenshots) ? data.screenshots : [],
+          interviewEndedAt: data.interviewEndedAt || null,
+          transcript: Array.isArray(data.transcript) ? data.transcript : [],
           created_at: data.created_at ? new Date(data.created_at).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" }) : "Recently",
           updated_at: data.updated_at ? new Date(data.updated_at).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" }) : "Recently",
-          recommendation: data.recommendation || (data.matchScore <= 60 ? "Not Recommended" : data.matchScore <= 70 ? "Conditional" : data.matchScore <= 80 ? "Recommended" : "Highly Recommended"),
-          eligibility: data.eligibility || (data.matchScore <= 60 ? "Not Eligible" : data.matchScore <= 70 ? "Conditional (Recruiter Discretion)" : data.matchScore <= 80 ? "Eligible" : "Directly Eligible (Priority)"),
+          recommendation: data.recommendation || (data.matchScore <= 50 ? "Not Recommended" : data.matchScore <= 65 ? "Conditional" : data.matchScore <= 80 ? "Recommended" : "Highly Recommended"),
+          eligibility: data.eligibility || (data.matchScore <= 50 ? "Not Eligible" : data.matchScore <= 65 ? "Conditional (Recruiter Discretion)" : data.matchScore <= 80 ? "Eligible" : "Directly Eligible (Priority)"),
           recruiterApprovedInterview: Boolean(data.recruiterApprovedInterview),
           canScheduleInterview: canCandidateScheduleInterview(data),
           status: data.status || "Application Submitted",
@@ -201,6 +220,39 @@ export default function ApplicationDetailPage() {
     const request = window.setTimeout(() => void loadApplication(), 0);
     return () => window.clearTimeout(request);
   }, [loadApplication]);
+
+  const handleDownloadTranscript = () => {
+    if (!application) return;
+    const lines: string[] = [
+      `SmartHire — AI Interview Transcript & Assessment`,
+      `================================================`,
+      `Candidate: ${application.name || "Candidate"} (${application.email || ""})`,
+      `Position: ${application.appliedJobTitle || ""} at ${application.company || ""}`,
+      `Interview Date: ${application.interviewEndedAt ? new Date(application.interviewEndedAt).toLocaleString() : application.updated_at || ""}`,
+      `Overall Score: ${application.overallScore ?? 0}/100`,
+      `Recommendation: ${application.recommendation || "Not Recommended"}`,
+      ``,
+      `Key Observations:`,
+      `${application.aiFeedback || "No observations recorded."}`,
+      ``,
+      `Conversation Transcript:`,
+      `------------------------`,
+    ];
+    (application.transcript || []).forEach((turn, idx) => {
+      const speaker = turn.speaker || turn.role || "Speaker";
+      const ts = turn.timestamp ? ` [${turn.timestamp}]` : "";
+      lines.push(`${idx + 1}. ${speaker}${ts}: ${turn.text || turn.content || ""}`);
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `interview-transcript-${application.id}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -293,41 +345,55 @@ export default function ApplicationDetailPage() {
 
         {/* Status Badges */}
         <div className="flex flex-wrap items-center gap-2 mt-4">
-          {/* Recommendation badge */}
+          {/* Match Score badge */}
           <span
-            className={`px-3 py-1 rounded-md text-xs font-semibold text-white shadow-xs ${
-              (application.matchScore || 0) <= 60
-                ? "bg-rose-600"
-                : (application.matchScore || 0) <= 70
-                ? "bg-amber-500"
-                : (application.matchScore || 0) <= 80
-                ? "bg-emerald-600"
-                : "bg-indigo-600"
+            className={`px-3 py-1 rounded-md text-xs font-semibold shadow-xs ${
+              (application.matchScore ?? 0) >= 80
+                ? "bg-[#D1FAE5] text-[#065F46]"
+                : (application.matchScore ?? 0) > 50
+                ? "bg-[#FEF3C7] text-[#92400E]"
+                : "bg-[#FEE2E2] text-[#991B1B]"
             }`}
           >
-            {application.recommendation || ((application.matchScore || 0) <= 60 ? "Not Recommended" : (application.matchScore || 0) <= 70 ? "Conditional" : (application.matchScore || 0) <= 80 ? "Recommended" : "Highly Recommended")}
+            Match Score: {application.matchScore ?? 0}%
+          </span>
+
+          {/* Recommendation badge */}
+          <span
+            className={`px-3 py-1 rounded-md text-xs font-semibold shadow-xs ${
+              (application.matchScore || 0) <= 50
+                ? "bg-[#FEE2E2] text-[#991B1B]"
+                : (application.matchScore || 0) <= 65
+                ? "bg-[#FEF3C7] text-[#92400E]"
+                : (application.matchScore || 0) <= 80
+                ? "bg-[#CCE9E7] text-[#095858]"
+                : "bg-[#D1FAE5] text-[#065F46]"
+            }`}
+          >
+            {application.recommendation || ((application.matchScore || 0) <= 50 ? "Not Recommended" : (application.matchScore || 0) <= 65 ? "Conditional" : (application.matchScore || 0) <= 80 ? "Recommended" : "Highly Recommended")}
           </span>
 
           {/* Eligibility badge */}
           <span
-            className={`px-3 py-1 rounded-md text-xs font-semibold text-white shadow-xs ${
-              application.recruiterApprovedInterview
-                ? "bg-emerald-600"
-                : application.status === "Interview Declined"
-                ? "bg-rose-600"
-                : "bg-amber-500"
+            className={`px-3 py-1 rounded-md text-xs font-semibold shadow-xs ${
+              (application.matchScore ?? 0) <= 50 || application.status === "Interview Declined"
+                ? "bg-[#FEE2E2] text-[#991B1B]"
+                : application.recruiterApprovedInterview
+                ? "bg-[#DCFCE7] text-[#166534]"
+                : "bg-[#FEF3C7] text-[#92400E]"
             }`}
           >
-            {application.recruiterApprovedInterview
-              ? "Interview Approved by Recruiter"
-              : application.status === "Interview Declined"
-              ? "Interview Declined"
-              : "Awaiting Recruiter Decision"}
+            {application.eligibility ||
+              (application.recruiterApprovedInterview
+                ? "Eligible"
+                : application.status === "Interview Declined"
+                ? "Not Eligible (Declined)"
+                : "Pending Decision")}
           </span>
 
           {/* Interview status badge */}
-          <span className="px-3 py-1 rounded-md text-xs font-semibold bg-[#0284c7] text-white shadow-xs">
-            {application.interviewStatus || "Interview: scheduled"}
+          <span className="px-3 py-1 rounded-md text-xs font-semibold bg-[#E0F2FE] text-[#075985] shadow-xs">
+            {application.interviewStatus || "Interview: awaiting recruiter decision"}
           </span>
         </div>
       </div>
@@ -337,13 +403,32 @@ export default function ApplicationDetailPage() {
         {/* Left Column (Tabs + Details) */}
         <div className={`lg:col-span-8 border rounded-2xl p-6 shadow-xs backdrop-blur-sm transition-colors duration-200 ${cardBgClass}`}>
           {/* Tabs Navigation */}
-          <div className={`flex items-center gap-8 border-b pb-4 mb-6 ${borderDividerClass}`}>
+          <div className={`flex flex-wrap items-center gap-6 sm:gap-8 border-b pb-4 mb-6 ${borderDividerClass}`}>
+            <button
+              type="button"
+              onClick={() => setActiveTab("analysis")}
+              className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
+                activeTab === "analysis"
+                  ? "text-[#0B6E6E] dark:text-[#4FB3AD]"
+                  : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 17l6-6 4 4 8-8" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M17 7h4v4" />
+              </svg>
+              <span>Analysis</span>
+              {activeTab === "analysis" && (
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-[#0B6E6E] dark:bg-[#4FB3AD] rounded-full" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setActiveTab("candidate")}
               className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
                 activeTab === "candidate"
-                  ? "text-sky-600"
+                  ? "text-[#0B6E6E] dark:text-[#4FB3AD]"
                   : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -356,7 +441,7 @@ export default function ApplicationDetailPage() {
               </svg>
               <span>Candidate Details</span>
               {activeTab === "candidate" && (
-                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-sky-500 rounded-full" />
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-[#0B6E6E] dark:bg-[#4FB3AD] rounded-full" />
               )}
             </button>
 
@@ -365,7 +450,7 @@ export default function ApplicationDetailPage() {
               onClick={() => setActiveTab("job")}
               className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
                 activeTab === "job"
-                  ? "text-sky-600"
+                  ? "text-[#0B6E6E] dark:text-[#4FB3AD]"
                   : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -378,10 +463,350 @@ export default function ApplicationDetailPage() {
               </svg>
               <span>Job Details</span>
               {activeTab === "job" && (
-                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-sky-500 rounded-full" />
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-[#0B6E6E] dark:bg-[#4FB3AD] rounded-full" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("results")}
+              className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-all relative pb-2 cursor-pointer ${
+                activeTab === "results"
+                  ? "text-[#0B6E6E] dark:text-[#4FB3AD]"
+                  : isDark ? "text-slate-400 hover:text-slate-200" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+              <span>Results</span>
+              {activeTab === "results" && (
+                <div className="absolute bottom-[-17px] left-0 right-0 h-[2.5px] bg-[#0B6E6E] dark:bg-[#4FB3AD] rounded-full" />
               )}
             </button>
           </div>
+
+          {/* Tab 0: Analysis Content */}
+          {activeTab === "analysis" && (
+            <div className={`space-y-6 text-xs sm:text-sm leading-relaxed ${bodyTextClass}`}>
+              {/* Overall Compatibility */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <svg className="w-4 h-4 text-[#0B6E6E] dark:text-[#4FB3AD]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 17l6-6 4 4 8-8" />
+                  </svg>
+                  <h3 className={`text-sm font-bold ${headingTextClass}`}>Overall Compatibility</h3>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Overall Score Box */}
+                  <div className={`rounded-xl border p-4 space-y-3 ${isDark ? "border-[#22324A] bg-[#0F1F33]/60" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                    <div className={`text-xs font-semibold ${subTextClass}`}>Overall Score</div>
+                    <div className="flex items-center gap-2.5">
+                      <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>
+                        {application.matchScore ?? 0}%
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                          (application.matchScore ?? 0) >= 80
+                            ? "bg-[#D1FAE5] text-[#065F46]"
+                            : (application.matchScore ?? 0) > 50
+                            ? "bg-[#FEF3C7] text-[#92400E]"
+                            : "bg-[#FEE2E2] text-[#991B1B]"
+                        }`}
+                      >
+                        {(application.matchScore ?? 0) >= 80
+                          ? "Excellent"
+                          : (application.matchScore ?? 0) > 65
+                          ? "Good"
+                          : (application.matchScore ?? 0) > 50
+                          ? "Fair"
+                          : "Low"}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          (application.matchScore ?? 0) >= 80
+                            ? "bg-[#16A34A]"
+                            : (application.matchScore ?? 0) > 50
+                            ? "bg-[#F59E0B]"
+                            : "bg-[#DC2626]"
+                        }`}
+                        style={{ width: `${Math.min(100, Math.max(0, application.matchScore ?? 0))}%` }}
+                      />
+                    </div>
+                    <p className={`text-xs ${subTextClass}`}>
+                      Based on comprehensive analysis of skills, experience, and education.
+                    </p>
+                  </div>
+
+                  {/* Key Insights Box */}
+                  <div className={`rounded-xl border p-4 space-y-3 ${isDark ? "border-[#22324A] bg-[#0F1F33]/60" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                    <div className={`text-xs font-semibold ${subTextClass}`}>Key Insights</div>
+                    <ul className="space-y-2.5 text-xs">
+                      <li className="flex items-center gap-2.5">
+                        <span className="text-[#0B6E6E] dark:text-[#4FB3AD] shrink-0">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                          </svg>
+                        </span>
+                        <span className={bodyTextClass}>
+                          {application.skillsMatched?.length ?? 0} {(application.skillsMatched?.length ?? 0) === 1 ? "skill" : "skills"} matched
+                        </span>
+                      </li>
+                      <li className="flex items-center gap-2.5">
+                        <span className="text-[#0B6E6E] dark:text-[#4FB3AD] shrink-0">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                            <circle cx="12" cy="10" r="3" />
+                          </svg>
+                        </span>
+                        <span className={bodyTextClass}>
+                          {(application.experienceMatchScore ?? 0) >= 70
+                            ? "High domain relevance"
+                            : (application.experienceMatchScore ?? 0) >= 40
+                            ? "Moderate domain relevance"
+                            : "Limited domain relevance"}
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <span className="text-[#0B6E6E] dark:text-[#4FB3AD] shrink-0 mt-0.5">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 12v5c3 3 9 3 12 0v-5" />
+                          </svg>
+                        </span>
+                        <span className={bodyTextClass}>
+                          {application.educationAnalysis || `${application.education || "Degree"} evaluated against job requirements.`}
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* Technical Skills Analysis */}
+              <div className={`rounded-xl border p-5 space-y-4 ${isDark ? "border-[#22324A] bg-[#0F1F33]/40" : "border-[#E2E8F0] bg-white"}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowSkillsAnalysis((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-left cursor-pointer"
+                >
+                  <span className={`text-sm font-bold ${headingTextClass}`}>Technical Skills Analysis</span>
+                  <svg
+                    className={`w-4 h-4 transition-transform ${showSkillsAnalysis ? "rotate-180" : ""} ${subTextClass}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {showSkillsAnalysis && (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className={`text-xs font-semibold ${bodyTextClass}`}>
+                        Score: {application.skillsMatchScore ?? 0}
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            (application.skillsMatchScore ?? 0) >= 80
+                              ? "bg-[#16A34A]"
+                              : (application.skillsMatchScore ?? 0) >= 50
+                              ? "bg-[#F59E0B]"
+                              : "bg-[#DC2626]"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, application.skillsMatchScore ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className={`text-xs font-semibold ${subTextClass}`}>
+                        Matched Skills ({application.skillsMatched?.length ?? 0})
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(application.skillsMatched?.length ?? 0) > 0 ? (
+                          application.skillsMatched!.map((skill, idx) => (
+                            <span
+                              key={`analysis-matched-${idx}`}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[#D1FAE5] text-[#065F46] border border-[#16A34A]/30 dark:bg-[#16A34A]/15 dark:text-[#4ADE80] font-medium"
+                            >
+                              {skill}
+                            </span>
+                          ))
+                        ) : (
+                          <span className={`text-xs italic ${subTextClass}`}>No required job skills matched in resume.</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className={`text-xs font-semibold ${subTextClass}`}>
+                        Missing Skills ({application.skillsMissing?.length ?? 0})
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(application.skillsMissing?.length ?? 0) > 0 ? (
+                          application.skillsMissing!.map((skill, idx) => (
+                            <span
+                              key={`analysis-missing-${idx}`}
+                              className="px-2.5 py-1 text-xs rounded-md bg-[#FEE2E2] text-[#991B1B] border border-[#DC2626]/30 dark:bg-[#DC2626]/15 dark:text-[#FCA5A5] font-medium"
+                            >
+                              {skill}
+                            </span>
+                          ))
+                        ) : (
+                          <span className={`text-xs italic ${subTextClass}`}>No missing required skills.</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Analysis</div>
+                      <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                        {application.skillAnalysisText || application.experienceDesc || "AI resume analysis completed."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Experience Analysis */}
+              <div className={`rounded-xl border p-5 space-y-4 ${isDark ? "border-[#22324A] bg-[#0F1F33]/40" : "border-[#E2E8F0] bg-white"}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowExperienceAnalysis((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-left cursor-pointer"
+                >
+                  <span className={`text-sm font-bold ${headingTextClass}`}>Experience Analysis</span>
+                  <svg
+                    className={`w-4 h-4 transition-transform ${showExperienceAnalysis ? "rotate-180" : ""} ${subTextClass}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {showExperienceAnalysis && (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className={`text-xs font-semibold ${bodyTextClass}`}>
+                        Score: {application.experienceMatchScore ?? 0}%
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            (application.experienceMatchScore ?? 0) >= 80
+                              ? "bg-[#16A34A]"
+                              : (application.experienceMatchScore ?? 0) >= 50
+                              ? "bg-[#F59E0B]"
+                              : "bg-[#DC2626]"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, application.experienceMatchScore ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className={`rounded-lg border p-3 ${isDark ? "border-[#22324A] bg-[#0B1220]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                        <div className={`text-[11px] font-semibold ${subTextClass}`}>Candidate Experience</div>
+                        <div className={`mt-1 font-semibold ${headingTextClass}`}>
+                          {application.experienceTitle || application.careerLevel || "Not specified"}
+                        </div>
+                      </div>
+                      <div className={`rounded-lg border p-3 ${isDark ? "border-[#22324A] bg-[#0B1220]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                        <div className={`text-[11px] font-semibold ${subTextClass}`}>Required Job Level</div>
+                        <div className={`mt-1 font-semibold ${headingTextClass}`}>
+                          {application.experience || application.careerLevel || "Entry Level"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Analysis</div>
+                      <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                        {application.experienceDesc || "Experience evaluated against job role and responsibilities."}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Education Analysis */}
+              <div className={`rounded-xl border p-5 space-y-4 ${isDark ? "border-[#22324A] bg-[#0F1F33]/40" : "border-[#E2E8F0] bg-white"}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowEducationAnalysis((prev) => !prev)}
+                  className="w-full flex items-center justify-between text-left cursor-pointer"
+                >
+                  <span className={`text-sm font-bold ${headingTextClass}`}>Education Analysis</span>
+                  <svg
+                    className={`w-4 h-4 transition-transform ${showEducationAnalysis ? "rotate-180" : ""} ${subTextClass}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {showEducationAnalysis && (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className={`text-xs font-semibold ${bodyTextClass}`}>
+                        Score: {application.educationMatchScore ?? 0}%
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            (application.educationMatchScore ?? 0) >= 80
+                              ? "bg-[#16A34A]"
+                              : (application.educationMatchScore ?? 0) >= 50
+                              ? "bg-[#F59E0B]"
+                              : "bg-[#DC2626]"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, application.educationMatchScore ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className={`rounded-lg border p-3 ${isDark ? "border-[#22324A] bg-[#0B1220]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                        <div className={`text-[11px] font-semibold ${subTextClass}`}>Candidate Qualification</div>
+                        <div className={`mt-1 font-semibold ${headingTextClass}`}>
+                          {application.education || "Not specified in resume"}
+                        </div>
+                        {application.educationInstitute && (
+                          <div className={`text-[11px] mt-0.5 ${subTextClass}`}>{application.educationInstitute}</div>
+                        )}
+                      </div>
+                      <div className={`rounded-lg border p-3 ${isDark ? "border-[#22324A] bg-[#0B1220]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                        <div className={`text-[11px] font-semibold ${subTextClass}`}>Required Qualification</div>
+                        <div className={`mt-1 font-semibold ${headingTextClass}`}>
+                          {application.jobRequiredQualifications?.[0] || "Relevant degree or equivalent experience"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Analysis</div>
+                      <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                        {application.educationAnalysis || `${application.education || "Degree"} evaluated against job requirements.`}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Tab 1: Candidate Details Content */}
           {activeTab === "candidate" && (
@@ -541,17 +966,47 @@ export default function ApplicationDetailPage() {
               </div>
 
               {/* Skills */}
-              <div className={`pt-3 border-t space-y-2 ${borderDividerClass}`}>
+              <div className={`pt-3 border-t space-y-3 ${borderDividerClass}`}>
                 <h4 className={`text-sm font-semibold ${headingTextClass}`}>Skills</h4>
-                <div className="flex flex-wrap gap-2">
-                  {application.skills?.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="px-3 py-1 text-xs rounded-md bg-[#0284c7] text-white font-medium shadow-xs"
-                    >
-                      {skill}
-                    </span>
-                  ))}
+                <div className="space-y-2.5">
+                  <div>
+                    <div className={`text-[11px] font-medium mb-1.5 ${subTextClass}`}>
+                      Matched Skills
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {(application.skillsMatched?.length ?? 0) > 0 ? (
+                        application.skillsMatched!.map((skill, idx) => (
+                          <span
+                            key={`matched-${idx}`}
+                            className="px-3 py-1 text-xs rounded-md bg-[#0B6E6E] text-white font-medium shadow-xs"
+                          >
+                            {skill}
+                          </span>
+                        ))
+                      ) : (
+                        <span className={`text-xs italic ${subTextClass}`}>
+                          No required job skills matched in resume.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {(application.skillsMissing?.length ?? 0) > 0 && (
+                    <div>
+                      <div className={`text-[11px] font-medium mb-1.5 ${subTextClass}`}>
+                        Missing Required Skills
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {application.skillsMissing!.map((skill, idx) => (
+                          <span
+                            key={`missing-${idx}`}
+                            className="px-3 py-1 text-xs rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 font-medium"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -824,10 +1279,248 @@ export default function ApplicationDetailPage() {
               </div>
             </div>
           )}
+
+          {/* Tab 3: Results Content */}
+          {activeTab === "results" && (
+            <div className={`space-y-6 text-xs sm:text-sm leading-relaxed ${bodyTextClass}`}>
+              {application.status === "Interview Completed" || (typeof application.overallScore === "number" && application.overallScore > 0) ? (
+                <>
+                  {/* Results Header + Download Transcript */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className={`text-sm font-bold ${headingTextClass}`}>Interview Results</h3>
+                    <button
+                      type="button"
+                      onClick={handleDownloadTranscript}
+                      className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                        isDark
+                          ? "border-[#22324A] bg-[#0F1F33] text-[#E8EEF5] hover:bg-[#1A3350]"
+                          : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      <svg className="w-4 h-4 text-[#0B6E6E] dark:text-[#4FB3AD]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                      </svg>
+                      <span>Download Transcript</span>
+                    </button>
+                  </div>
+
+                  {/* Overall Assessment + Candidate Name Cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className={`rounded-xl border p-4 space-y-2 ${isDark ? "border-[#22324A] bg-[#0F1F33]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Overall Assessment</div>
+                      <div className="flex items-center gap-2.5">
+                        <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>
+                          {application.overallScore ?? 0}/100
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                            (application.overallScore ?? 0) <= 50
+                              ? "bg-[#FEE2E2] text-[#991B1B]"
+                              : (application.overallScore ?? 0) <= 65
+                              ? "bg-[#FEF3C7] text-[#92400E]"
+                              : (application.overallScore ?? 0) <= 80
+                              ? "bg-[#CCE9E7] text-[#095858]"
+                              : "bg-[#D1FAE5] text-[#065F46]"
+                          }`}
+                        >
+                          {application.recommendation || ((application.overallScore ?? 0) <= 50 ? "Not Recommended" : (application.overallScore ?? 0) <= 65 ? "Conditional" : (application.overallScore ?? 0) <= 80 ? "Recommended" : "Highly Recommended")}
+                        </span>
+                      </div>
+                      <p className={`text-[11px] ${subTextClass}`}>
+                        Interview conducted on{" "}
+                        {application.interviewEndedAt
+                          ? new Date(application.interviewEndedAt).toLocaleString("en-US", {
+                              month: "long",
+                              day: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : application.updated_at || "Recently"}
+                      </p>
+                    </div>
+
+                    <div className={`rounded-xl border p-4 space-y-1.5 flex flex-col justify-center ${isDark ? "border-[#22324A] bg-[#0F1F33]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Candidate Name</div>
+                      <div className={`text-xl font-bold ${headingTextClass}`}>{application.name}</div>
+                      <div className={`text-xs ${subTextClass}`}>{application.email}</div>
+                    </div>
+                  </div>
+
+                  {/* Interview Screenshots Grid */}
+                  <div className="space-y-3">
+                    <h4 className={`text-sm font-bold ${headingTextClass}`}>Interview Screenshots</h4>
+                    {application.screenshots && application.screenshots.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                        {application.screenshots.map((src, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setEnlargedScreenshot({ src, index: idx })}
+                            className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[#E2E8F0] dark:border-[#22324A] bg-[#0B1726] text-left cursor-pointer"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={src}
+                              alt={`Interview screenshot ${idx + 1}`}
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 py-2 flex items-end justify-between">
+                              <div>
+                                <div className="text-xs font-bold text-white">Screenshot {idx + 1}</div>
+                                <div className="text-[10px] text-slate-300">
+                                  {application.interviewEndedAt
+                                    ? new Date(application.interviewEndedAt).toLocaleDateString("en-US", {
+                                        month: "short",
+                                        day: "numeric",
+                                        year: "numeric",
+                                      })
+                                    : "Verified capture"}
+                                </div>
+                              </div>
+                              <span className="text-white/90 bg-black/40 rounded-full p-1">
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                  <circle cx="11" cy="11" r="7" />
+                                  <path strokeLinecap="round" d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
+                                </svg>
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className={`rounded-xl border p-4 text-xs ${isDark ? "border-[#22324A] bg-[#0F1F33]/30" : "border-[#E2E8F0] bg-[#F8FAFC]"} ${subTextClass}`}>
+                        No interview screenshots were captured during this session.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Interview Transcript */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className={`text-sm font-bold ${headingTextClass}`}>
+                        Interview Transcript {application.transcript?.length ? `(${application.transcript.length} turns)` : ""}
+                      </h4>
+                      {application.transcript && application.transcript.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => transcriptContainerRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+                          className="text-xs font-semibold text-[#0B6E6E] dark:text-[#4FB3AD] hover:underline cursor-pointer"
+                        >
+                          ↑ Scroll to top
+                        </button>
+                      )}
+                    </div>
+
+                    {application.transcript && application.transcript.length > 0 ? (
+                      <div className={`rounded-xl border p-4 ${isDark ? "border-[#22324A] bg-[#0B1220]/50" : "border-[#E2E8F0] bg-white"}`}>
+                        <div className={`text-xs font-semibold mb-3 pb-2 border-b ${borderDividerClass} ${subTextClass}`}>
+                          Conversation
+                        </div>
+                        <div ref={transcriptContainerRef} className="space-y-4 max-h-[420px] overflow-y-auto pr-2">
+                          {application.transcript.map((turn, idx) => {
+                            const speaker = turn.speaker || turn.role || "Speaker";
+                            const isAgent =
+                              speaker.toLowerCase().includes("agent") ||
+                              speaker.toLowerCase().includes("ai") ||
+                              speaker.toLowerCase().includes("interviewer") ||
+                              speaker.toLowerCase().includes("retell");
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-start gap-2.5 ${isAgent ? "justify-start" : "justify-end"}`}
+                              >
+                                {isAgent && (
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E6F4F3] text-[#0B6E6E] dark:bg-[#0B6E6E]/25 dark:text-[#4FB3AD] text-xs font-bold">
+                                    AI
+                                  </span>
+                                )}
+                                <div
+                                  className={`max-w-[82%] rounded-xl border px-3.5 py-2.5 text-xs ${
+                                    isAgent
+                                      ? isDark
+                                        ? "border-[#22324A] bg-[#0F1F33] text-[#E8EEF5]"
+                                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                                      : isDark
+                                      ? "border-[#0B6E6E]/40 bg-[#0B6E6E]/20 text-[#E8EEF5]"
+                                      : "border-[#CCE9E7] bg-[#E6F4F3]/70 text-[#0F172A]"
+                                  }`}
+                                >
+                                  <p className="leading-relaxed whitespace-pre-wrap">{turn.text || turn.content || ""}</p>
+                                  {turn.timestamp && (
+                                    <div className={`mt-1 text-[10px] ${subTextClass}`}>{turn.timestamp}</div>
+                                  )}
+                                </div>
+                                {!isAgent && (
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A3350] text-white text-xs font-bold">
+                                    {(application.name || "C").charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={`rounded-xl border p-4 text-xs ${isDark ? "border-[#22324A] bg-[#0F1F33]/30" : "border-[#E2E8F0] bg-[#F8FAFC]"} ${subTextClass}`}>
+                        No transcript turns recorded for this interview.
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className={`rounded-xl border p-8 text-center space-y-2 ${isDark ? "border-[#22324A] bg-[#0F1F33]/40" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
+                  <h4 className={`text-sm font-bold ${headingTextClass}`}>Interview Results Not Available Yet</h4>
+                  <p className={`text-xs max-w-md mx-auto ${subTextClass}`}>
+                    Once the AI voice interview is completed, your evaluation score, recommendation, screenshots, and transcript will appear here.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Column (Stacked Cards) */}
         <div className="lg:col-span-4 space-y-6">
+          {/* Card 0: Interview Results Summary */}
+          {(application.status === "Interview Completed" || (typeof application.overallScore === "number" && application.overallScore > 0)) && (
+            <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm transition-colors duration-200 ${cardBgClass}`}>
+              <h3 className={`text-sm font-bold mb-4 ${headingTextClass}`}>Interview Results</h3>
+              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100 dark:border-[#22324A]">
+                <div>
+                  <div className={`text-[11px] font-medium ${subTextClass}`}>Overall Score</div>
+                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${headingTextClass}`}>
+                    {application.overallScore ?? 0}/100
+                  </div>
+                </div>
+                <div>
+                  <div className={`text-[11px] font-medium ${subTextClass}`}>Recommendation</div>
+                  <div className="mt-1">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                        (application.overallScore ?? 0) <= 50
+                          ? "bg-[#FEE2E2] text-[#991B1B]"
+                          : (application.overallScore ?? 0) <= 65
+                          ? "bg-[#FEF3C7] text-[#92400E]"
+                          : (application.overallScore ?? 0) <= 80
+                          ? "bg-[#CCE9E7] text-[#095858]"
+                          : "bg-[#D1FAE5] text-[#065F46]"
+                      }`}
+                    >
+                      {application.recommendation || ((application.overallScore ?? 0) <= 50 ? "Not Recommended" : (application.overallScore ?? 0) <= 65 ? "Conditional" : (application.overallScore ?? 0) <= 80 ? "Recommended" : "Highly Recommended")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="pt-3 space-y-1.5">
+                <div className={`text-[11px] font-semibold ${subTextClass}`}>Key Observations</div>
+                <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                  {application.aiFeedback || "The candidate completed the interview evaluation."}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Card 1: Interview Actions */}
           <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm relative overflow-hidden transition-colors duration-200 ${cardBgClass}`}>
             <h3 className={`text-sm font-bold mb-4 ${headingTextClass}`}>Interview Actions</h3>
@@ -838,15 +1531,15 @@ export default function ApplicationDetailPage() {
                 <div className="space-y-3">
                   <div
                     className={`p-3.5 rounded-xl border space-y-1.5 ${
-                      (application.overallScore || 0) <= 60
+                      (application.overallScore || 0) <= 50
                         ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
                         : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
                     }`}
                   >
                     <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
-                      <span>{(application.overallScore || 0) <= 60 ? "🔒" : "🎉"}</span>
+                      <span>{(application.overallScore || 0) <= 50 ? "🔒" : "🎉"}</span>
                       <span>
-                        {(application.overallScore || 0) <= 60
+                        {(application.overallScore || 0) <= 50
                           ? "Interview Finalized & Locked"
                           : "Interview Completed"}
                       </span>
@@ -918,23 +1611,40 @@ export default function ApplicationDetailPage() {
               ) : !application.canScheduleInterview ? (
                 <div className="space-y-3">
                   <div className={`p-4 rounded-xl border space-y-2 ${
-                    application.status === "Interview Declined" || application.status === "Rejected"
+                    application.status === "Interview Declined" || application.status === "Rejected" || (application.matchScore ?? 0) <= 50
                       ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
                       : "bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400"
                   }`}>
                     <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
-                      <span>{application.status === "Interview Declined" || application.status === "Rejected" ? "Interview decision" : application.recruiterApprovedInterview ? "Interview unavailable" : "Pending review"}</span>
+                      <span>
+                        {application.status === "Interview Declined" || application.status === "Rejected"
+                          ? "Interview decision"
+                          : (application.matchScore ?? 0) <= 50
+                          ? "Not eligible for interview"
+                          : application.recruiterApprovedInterview
+                          ? "Interview unavailable"
+                          : "Pending review"}
+                      </span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                       {application.status === "Interview Declined" || application.status === "Rejected"
                         ? "The recruiter has declined an interview for this application."
+                        : (application.matchScore ?? 0) <= 50
+                        ? "Your overall match score is 50% or below, so this application does not qualify for an AI interview."
                         : application.recruiterApprovedInterview
                         ? "Interview access is currently unavailable for this application."
                         : "Your application is being reviewed. Interview access will become available if the recruiter approves it."}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px] text-center">
-                    Status: {application.status === "Interview Declined" || application.status === "Rejected" ? "Interview declined" : application.recruiterApprovedInterview ? application.interviewStatus : "Awaiting recruiter decision"}
+                    Status:{" "}
+                    {application.status === "Interview Declined" || application.status === "Rejected"
+                      ? "Interview declined"
+                      : (application.matchScore ?? 0) <= 50
+                      ? "Not Eligible (Score ≤ 50%)"
+                      : application.recruiterApprovedInterview
+                      ? application.interviewStatus
+                      : "Awaiting recruiter decision"}
                   </div>
                 </div>
               ) : (
@@ -1088,10 +1798,56 @@ export default function ApplicationDetailPage() {
                   {application.educationMatchScore ?? 100}%
                 </span>
               </div>
+
+              {/* Row 5: Interview Score */}
+              <div className="flex items-center justify-between py-2.5">
+                <span className={`font-medium ${bodyTextClass}`}>Interview Score</span>
+                <span
+                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                    (application.overallScore ?? 0) >= 80
+                      ? "bg-[#16A34A]"
+                      : (application.overallScore ?? 0) > 50
+                      ? "bg-[#F59E0B]"
+                      : "bg-[#DC2626]"
+                  }`}
+                >
+                  {application.overallScore ?? 0}/100
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Screenshot Lightbox Modal */}
+      {enlargedScreenshot && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
+          onClick={() => setEnlargedScreenshot(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full rounded-2xl overflow-hidden border border-[#22324A] bg-[#0B1726] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#1A3350] text-white">
+              <span className="text-sm font-bold">Interview Screenshot {enlargedScreenshot.index + 1}</span>
+              <button
+                type="button"
+                onClick={() => setEnlargedScreenshot(null)}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-[#1A3350] hover:text-white cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={enlargedScreenshot.src}
+              alt={`Interview screenshot ${enlargedScreenshot.index + 1}`}
+              className="w-full max-h-[75vh] object-contain bg-black"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Floating Scroll-To-Top Button */}
       {showScrollTop && (

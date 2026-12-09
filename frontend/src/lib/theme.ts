@@ -1,0 +1,43 @@
+export const SMARTHIRE_THEME = {
+  brand: {
+    50: "#E6F4F3",
+    100: "#CCE9E7",
+    300: "#4FB3AD",
+    500: "#0E8A85",
+    600: "#0B6E6E",
+    700: "#095858",
+    800: "#074545",
+  },
+  navy: {
+    900: "#0B1726",
+    800: "#0F1F33",
+    700: "#1A3350",
+  },
+  accent: {
+    400: "#FBBF24",
+    500: "#F59E0B",
+    600: "#D98A00",
+  },
+  neutrals: {
+    bgPage: "#F5F7FA",
+    bgSurface: "#FFFFFF",
+    bgSubtle: "#EEF2F6",
+    border: "#E2E8F0",
+    borderStrong: "#CBD5E1",
+    textPrimary: "#0F172A",
+    textSecondary: "#475569",
+    textMuted: "#64748B",
+    textOnDark: "#E8EEF5",
+  },
+  status: {
+    success: "#16A34A",
+    successBg: "#DCFCE7",
+    warning: "#D97706",
+    warningBg: "#FEF3C7",
+    danger: "#DC2626",
+    dangerBg: "#FEE2E2",
+    info: "#0284C7",
+    infoBg: "#E0F2FE",
+  },
+  charts: ["#0B6E6E", "#1A3350", "#F59E0B", "#E4572E", "#64748B", "#4FB3AD"] as const,
+} as const;
