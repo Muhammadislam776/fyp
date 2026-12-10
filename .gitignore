@@ -34,3 +34,5 @@ Thumbs.db
 # User uploads / temporary files
 resumes/
 user_upload_extracted/
+backend/interviews/
+retell_transport_tmp.txt
