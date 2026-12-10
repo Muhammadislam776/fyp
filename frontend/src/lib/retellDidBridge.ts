@@ -2,14 +2,13 @@
 
 import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
 import { RetellClient, type WebCallSession } from "retell-client-js-sdk";
+import {
+  mergeRetellTranscriptTurns,
+  type BridgeTranscriptItem,
+  type RetellTranscriptTurn,
+} from "./retellTranscript";
 
-export type BridgeTranscriptItem = {
-  id: string;
-  sender: "ai" | "candidate";
-  text: string;
-  timestamp: string;
-  isQuestion?: boolean;
-};
+export type { BridgeTranscriptItem } from "./retellTranscript";
 
 export type StartInterviewSessionPayload = {
   interviewId: string;
@@ -45,6 +44,10 @@ export type StartInterviewSessionPayload = {
     ws_path: string;
     token: string;
   } | null;
+  transcript_monitor?: {
+    ws_path: string;
+    token: string;
+  };
 };
 
 export type BridgeCallbacks = {
@@ -71,6 +74,7 @@ export class RetellDidInterviewBridge {
   private retellSession: WebCallSession | null = null;
   private didRoom: Room | null = null;
   private bridgeSocket: WebSocket | null = null;
+  private transcriptSocket: WebSocket | null = null;
   private audioWorkletNode: AudioWorkletNode | null = null;
   private scriptProcessorNode: ScriptProcessorNode | null = null;
   private silentGainNode: GainNode | null = null;
@@ -109,6 +113,9 @@ export class RetellDidInterviewBridge {
     // 3. Connect Retell Web Call through backend-provisioned credentials (NO Retell API key in browser)
     this.callbacks.onRetellStatus?.("connecting");
     await this.connectRetellCall(payload);
+    if (!payload.bridge && payload.transcript_monitor) {
+      this.connectTranscriptMonitor(payload.transcript_monitor);
+    }
   }
 
   private connectBridgeWebSocket(wsUrl: string): Promise<void> {
@@ -243,7 +250,6 @@ export class RetellDidInterviewBridge {
 
     const session = client.createWebCall({
       agent_id: payload.retell.agent_id,
-      transcript: true,
       audio: {
         emitRawAudioSamples: true,
       },
@@ -255,12 +261,6 @@ export class RetellDidInterviewBridge {
           if (status === "live") {
             void this.tryAttachRetellAudioTap();
           }
-        },
-        onTranscript: (transcript) => {
-          this.emitTranscriptTurns(transcript);
-        },
-        onUpdate: (ev) => {
-          this.handleRetellMonitorPayload(ev);
         },
         onAudio: () => {
           if (!this.audioTapAttached) {
@@ -292,17 +292,48 @@ export class RetellDidInterviewBridge {
       this.sendBridgeControl("agent_stop_talking");
     });
 
-    session.on("transcript", (transcript) => {
-      this.emitTranscriptTurns(transcript);
-    });
-
-    session.on("update", (ev) => {
-      this.handleRetellMonitorPayload(ev);
-    });
-
     await session.ready;
     await session.startAudioPlayback().catch(() => {});
     await this.tryAttachRetellAudioTap();
+  }
+
+  private connectTranscriptMonitor(monitor: { ws_path: string; token: string }): void {
+    const wsUrl = `${toWebSocketBase(API_BASE)}${monitor.ws_path}?token=${encodeURIComponent(
+      monitor.token
+    )}`;
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(wsUrl);
+    } catch {
+      this.callbacks.onError?.(
+        "Live transcript connection failed. The interview can continue and the final transcript will be saved."
+      );
+      return;
+    }
+    this.transcriptSocket = socket;
+
+    socket.onmessage = (event) => {
+      if (typeof event.data !== "string") return;
+      try {
+        const message = JSON.parse(event.data);
+        if (message.type === "retell_monitor") {
+          this.handleRetellMonitorPayload(message.payload);
+        } else if (message.type === "transcript_error") {
+          this.callbacks.onError?.(
+            message.detail ||
+              "Live transcript is unavailable. The interview can continue and the final transcript will be saved."
+          );
+        }
+      } catch {
+        // Ignore malformed monitor messages.
+      }
+    };
+
+    socket.onerror = () => {
+      this.callbacks.onError?.(
+        "Live transcript connection failed. The interview can continue and the final transcript will be saved."
+      );
+    };
   }
 
   private async tryAttachRetellAudioTap(): Promise<void> {
@@ -373,17 +404,11 @@ export class RetellDidInterviewBridge {
 
   private handleRetellMonitorPayload(payload: unknown): void {
     if (!payload || typeof payload !== "object") return;
-    type MonitorTurn = {
-      id?: string;
-      role?: string;
-      content?: string;
-      time_sec?: number;
-    };
     const obj = payload as {
       type?: string;
-      transcripts?: MonitorTurn[];
-      transcript?: MonitorTurn[];
-      transcript_object?: MonitorTurn[];
+      transcripts?: RetellTranscriptTurn[];
+      transcript?: RetellTranscriptTurn[];
+      transcript_object?: RetellTranscriptTurn[];
     };
 
     if (obj.type === "call_ended") {
@@ -391,7 +416,7 @@ export class RetellDidInterviewBridge {
       return;
     }
 
-    const sourceList: MonitorTurn[] = Array.isArray(obj.transcripts)
+    const sourceList: RetellTranscriptTurn[] = Array.isArray(obj.transcripts)
       ? obj.transcripts
       : Array.isArray(obj.transcript)
       ? obj.transcript
@@ -404,33 +429,10 @@ export class RetellDidInterviewBridge {
     }
   }
 
-  private emitTranscriptTurns(
-    sourceList: Array<{ id?: string; role?: string; content?: string; time_sec?: number }>
-  ): void {
+  private emitTranscriptTurns(sourceList: RetellTranscriptTurn[]): void {
     if (!Array.isArray(sourceList) || sourceList.length === 0) return;
-
-    const merged: BridgeTranscriptItem[] = [];
-    sourceList.forEach((item, idx) => {
-      const role = (item.role || "").toLowerCase();
-      const text = (item.content || "").trim();
-      if (!text || (role !== "agent" && role !== "user")) return;
-      const sender: "ai" | "candidate" = role === "agent" ? "ai" : "candidate";
-      const sec = typeof item.time_sec === "number" ? item.time_sec : idx;
-      const mins = Math.floor(sec / 60);
-      const rem = Math.floor(sec % 60);
-      merged.push({
-        id: item.id || `retell-live-${idx + 1}`,
-        sender,
-        text,
-        timestamp: `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`,
-        isQuestion: sender === "ai",
-      });
-    });
-
-    if (merged.length > 0) {
-      this.transcriptItems = merged;
-      this.callbacks.onTranscriptUpdate?.(merged);
-    }
+    this.transcriptItems = mergeRetellTranscriptTurns(this.transcriptItems, sourceList);
+    this.callbacks.onTranscriptUpdate?.(this.transcriptItems);
   }
 
   private sendBridgeControl(type: "agent_start_talking" | "agent_stop_talking" | "interrupt"): void {
@@ -487,5 +489,9 @@ export class RetellDidInterviewBridge {
       this.bridgeSocket?.close();
     } catch {}
     this.bridgeSocket = null;
+    try {
+      this.transcriptSocket?.close();
+    } catch {}
+    this.transcriptSocket = null;
   }
 }

@@ -9,11 +9,12 @@ import websockets
 from asgiref.sync import sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.conf import settings
+from django.core import signing
 from django.utils import timezone
 from livekit import rtc
 
 from .did_service import decrypt_echo_token, extract_livekit_url, hash_bridge_token
-from .models import DIDEchoSession
+from .models import CandidateApplication, DIDEchoSession
 
 logger = logging.getLogger(__name__)
 
@@ -316,3 +317,110 @@ class DIDAudioBridgeConsumer(AsyncWebsocketConsumer):
                 await self.lk_room.disconnect()
             self.lk_room = None
         await sync_to_async(self._mark_session_status)("closed")
+
+
+class RetellTranscriptMonitorConsumer(AsyncWebsocketConsumer):
+    """Relay Retell live transcript events to the candidate who started the call."""
+
+    async def connect(self):
+        query_params = parse_qs(self.scope.get("query_string", b"").decode("utf-8"))
+        raw_token = (query_params.get("token") or [""])[0].strip()
+        try:
+            claims = signing.loads(
+                raw_token,
+                salt="jobs.retell_transcript",
+                max_age=300,
+            )
+        except signing.BadSignature:
+            await self.close(code=4401)
+            return
+
+        if not isinstance(claims, dict):
+            await self.close(code=4401)
+            return
+
+        self.call_id = str(claims.get("call_id") or "")
+        application_id = str(claims.get("application_id") or "")
+        candidate_id = claims.get("candidate_id")
+        if not self.call_id or not application_id or candidate_id is None:
+            await self.close(code=4401)
+            return
+
+        application_is_active = await sync_to_async(
+            lambda: CandidateApplication.objects.filter(
+                id=application_id,
+                candidate_id=candidate_id,
+                retell_call_id=self.call_id,
+                status="Interview In Progress",
+            ).exists()
+        )()
+        if not application_is_active:
+            await self.close(code=4403)
+            return
+
+        self.closed = False
+        self.monitor_task = None
+        await self.accept()
+        self.monitor_task = asyncio.create_task(self._relay_transcript())
+
+    async def _relay_transcript(self):
+        api_key = (getattr(settings, "RETELL_API_KEY", "") or "").strip()
+        if not api_key:
+            await self.send(text_data=json.dumps({
+                "type": "transcript_error",
+                "detail": "Live transcript is unavailable because Retell server credentials are not configured.",
+            }))
+            return
+
+        ws_url = f"https://api.retellai.com/v2/monitor-call/{self.call_id}".replace(
+            "https://", "wss://", 1
+        )
+        headers = {"Authorization": f"Bearer {api_key}"}
+        event_types = {"transcript_snapshot", "transcript_updated", "call_ended"}
+
+        for attempt in range(30):
+            if self.closed:
+                return
+            try:
+                async with websockets.connect(
+                    ws_url,
+                    additional_headers=headers,
+                    open_timeout=8,
+                ) as monitor:
+                    async for raw in monitor:
+                        if self.closed:
+                            return
+                        try:
+                            payload = json.loads(raw)
+                        except (TypeError, json.JSONDecodeError):
+                            continue
+                        if payload.get("type") not in event_types:
+                            continue
+                        await self.send(text_data=json.dumps({
+                            "type": "retell_monitor",
+                            "payload": payload,
+                        }))
+                        if payload.get("type") == "call_ended":
+                            return
+            except Exception:
+                logger.warning(
+                    "Retell live transcript connection attempt %d failed for call %s",
+                    attempt + 1,
+                    self.call_id,
+                    exc_info=True,
+                )
+            if not self.closed:
+                await asyncio.sleep(1)
+
+        if not self.closed:
+            await self.send(text_data=json.dumps({
+                "type": "transcript_error",
+                "detail": "Could not connect to Retell's live transcript stream. The final transcript will still be saved.",
+            }))
+
+    async def disconnect(self, close_code):
+        self.closed = True
+        if self.monitor_task:
+            self.monitor_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.monitor_task

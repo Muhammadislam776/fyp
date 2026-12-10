@@ -5,6 +5,7 @@ import uuid
 import logging
 from datetime import timedelta
 from django.conf import settings
+from django.core import signing
 from django.utils import timezone
 from django.db.models import Avg, Case, IntegerField, Q, When
 from django.db import transaction
@@ -1431,12 +1432,8 @@ class StartRetellDidInterviewView(APIView):
         try:
             did_data = create_did_echo_session(app, retell_call_id=retell_data["call_id"])
         except DIDServiceError as exc:
-            if exc.status_code == 402 or "InsufficientCreditsError" in str(exc):
-                logger.warning("D-ID Echo unavailable (credits exhausted); starting Retell voice-only mode: %s", exc)
-                did_fallback_reason = str(exc)
-            else:
-                stop_retell_call(retell_data.get("call_id", ""))
-                return Response({"detail": str(exc)}, status=exc.status_code)
+            logger.warning("D-ID Echo unavailable; starting Retell voice-only mode: %s", exc)
+            did_fallback_reason = str(exc)
 
         now = timezone.now()
         app.retell_call_id = retell_data["call_id"]
@@ -1497,6 +1494,17 @@ class StartRetellDidInterviewView(APIView):
                     if did_data
                     else None
                 ),
+                "transcript_monitor": {
+                    "ws_path": "/ws/interviews/transcript/",
+                    "token": signing.dumps(
+                        {
+                            "application_id": str(app.id),
+                            "candidate_id": app.candidate_id,
+                            "call_id": retell_data["call_id"],
+                        },
+                        salt="jobs.retell_transcript",
+                    ),
+                },
             },
             status=status.HTTP_201_CREATED,
         )

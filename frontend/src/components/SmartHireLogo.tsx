@@ -94,7 +94,11 @@ export default function SmartHireLogo({
           <span className={`${TEXT_SIZES[size]} font-extrabold tracking-tight leading-none`}>
             <span className={smartTextClass}>Smart</span>
             <span
-              className="bg-gradient-to-r from-[#0B6E6E] to-[#4FB3AD] bg-clip-text text-transparent"
+              className={
+                theme === "dark"
+                  ? "text-[#FFF2B3]"
+                  : "bg-gradient-to-r from-[#0B6E6E] to-[#4FB3AD] bg-clip-text text-transparent"
+              }
               data-gradient-id={textGradId}
             >
               Hire

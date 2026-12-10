@@ -1,9 +1,11 @@
 from unittest.mock import patch
 from django.test import TestCase
+from django.core import signing
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
 from accounts.models import User
+from .did_service import DIDServiceError
 from .gemini_service import _fallback_match, generate_interview_questions, respond_to_interview_message
 from .models import CandidateApplication, City, Country, JobOpening
 
@@ -174,6 +176,49 @@ class InterviewSessionAndRetakeLockTests(TestCase):
             overall_score=0,
         )
         self.client.force_authenticate(self.candidate)
+
+    @patch("jobs.views.stop_retell_call")
+    @patch(
+        "jobs.views.create_did_echo_session",
+        side_effect=DIDServiceError("D-ID agent lookup failed (403): Forbidden", status_code=403),
+    )
+    @patch(
+        "jobs.views.create_retell_web_call",
+        return_value={
+            "call_id": "retell-call",
+            "access_token": "retell-token",
+            "transport": "gateway",
+            "ice_servers": [],
+            "expires_at": 123,
+            "agent_id": "retell-agent",
+        },
+    )
+    def test_did_forbidden_falls_back_to_retell_voice_interview(
+        self, _create_retell_call, _create_did_session, stop_retell_call
+    ):
+        self.application.recruiter_approved_interview = True
+        self.application.status = "Interview Scheduled"
+        self.application.save(update_fields=["recruiter_approved_interview", "status"])
+
+        response = self.client.post(
+            "/api/interviews/start/",
+            {"application_id": self.application.id},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["did"]["mode"], "fallback")
+        self.assertEqual(response.json()["retell"]["call_id"], "retell-call")
+        monitor_claims = signing.loads(
+            response.json()["transcript_monitor"]["token"],
+            salt="jobs.retell_transcript",
+            max_age=300,
+        )
+        self.assertEqual(monitor_claims["application_id"], str(self.application.id))
+        self.assertEqual(monitor_claims["call_id"], "retell-call")
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.status, "Interview In Progress")
+        stop_retell_call.assert_not_called()
 
     def test_candidate_cannot_open_or_schedule_interview_before_recruiter_approval(self):
         session_response = self.client.get(

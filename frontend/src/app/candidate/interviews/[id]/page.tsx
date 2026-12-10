@@ -101,7 +101,8 @@ export default function InterviewRoomPage() {
   const bridgeRef = useRef<RetellDidInterviewBridge | null>(null);
   const startPayloadRef = useRef<StartInterviewSessionPayload | null>(null);
   const endingRef = useRef(false);
-  const lastSavedCountRef = useRef(0);
+  const lastSavedTranscriptRef = useRef("");
+  const transcriptSaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -242,6 +243,9 @@ export default function InterviewRoomPage() {
     return () => {
       void bridgeRef.current?.disconnect();
       bridgeRef.current = null;
+      if (transcriptSaveTimerRef.current !== null) {
+        window.clearTimeout(transcriptSaveTimerRef.current);
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -251,20 +255,28 @@ export default function InterviewRoomPage() {
 
   // Persist transcript turns incrementally when new utterances arrive from Retell
   const persistTranscriptTurns = useCallback(
-    async (items: BridgeTranscriptItem[]) => {
-      if (items.length <= lastSavedCountRef.current) return;
-      lastSavedCountRef.current = items.length;
-      try {
-        await authenticatedFetch("/api/interviews/save-answer/", {
-          method: "POST",
-          body: JSON.stringify({
-            application_id: id,
-            transcript: items,
-          }),
-        });
-      } catch {
-        // Non-fatal incremental save; finalized transcript is saved again on end
+    (items: BridgeTranscriptItem[]) => {
+      const transcript = JSON.stringify(items);
+      if (transcript === lastSavedTranscriptRef.current) return;
+      if (transcriptSaveTimerRef.current !== null) {
+        window.clearTimeout(transcriptSaveTimerRef.current);
       }
+      transcriptSaveTimerRef.current = window.setTimeout(async () => {
+        try {
+          const response = await authenticatedFetch("/api/interviews/save-answer/", {
+            method: "POST",
+            body: JSON.stringify({
+              application_id: id,
+              transcript: items,
+            }),
+          });
+          if (response.ok) lastSavedTranscriptRef.current = transcript;
+        } catch {
+          // Non-fatal incremental save; finalized transcript is saved again on end.
+        } finally {
+          transcriptSaveTimerRef.current = null;
+        }
+      }, 400);
     },
     [id]
   );
@@ -275,6 +287,10 @@ export default function InterviewRoomPage() {
     endingRef.current = true;
     setEvaluatingResults(true);
     setConversationError("");
+    if (transcriptSaveTimerRef.current !== null) {
+      window.clearTimeout(transcriptSaveTimerRef.current);
+      transcriptSaveTimerRef.current = null;
+    }
 
     const liveTranscript = bridgeRef.current?.getTranscript();
     const transcriptToSend =
@@ -930,7 +946,7 @@ export default function InterviewRoomPage() {
                   </p>
                 </div>
                 <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[10px] font-medium text-amber-300">
-                  D-ID Video Paused (0.75 credits left) · Voice Mode Active
+                  D-ID Avatar Unavailable · Voice Interview Active
                 </span>
               </div>
             ) : (
