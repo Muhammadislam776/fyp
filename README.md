@@ -562,24 +562,22 @@ Open **`http://localhost:3000`** in Google Chrome or Microsoft Edge with webcam 
 ## 📄 License & Academic Integrity
 
 Developed for academic fulfillment of the Bachelor of Science in Computer Science / Software Engineering degree at **COMSATS University Islamabad, Vehari Campus**. All rights reserved © 2026.
-# fyp
 
----
 
-## Location Seed Data (Countries & Cities)
+## Location seed data (countries and cities)
 
-- **Dataset**: Exported from [country-state-city](https://www.npmjs.com/package/country-state-city) (**GPL-3.0** license) into ackend/seeds/countries.json (250 countries) and ackend/seeds/cities.json (148,038 cities) for offline seeding.
-- **Run migrations & seed (idempotent)**:
+- **Dataset**: Exported from [country-state-city](https://www.npmjs.com/package/country-state-city) (**GPL-3.0** license) into `backend/seeds/countries.json` (250 countries) and `backend/seeds/cities.json` (148,038 cities) for offline seeding.
+- **Run migrations and seed (idempotent):**
 
-`powershell
+```powershell
 cd backend
 ..\.venv\Scripts\python.exe manage.py migrate
 ..\.venv\Scripts\python.exe manage.py seed_locations
-`
+```
 
-Or via npm from rontend/:
+Or via npm from `frontend/`:
 
-`powershell
+```powershell
 cd frontend
 npm run seed:locations
-`
+```
