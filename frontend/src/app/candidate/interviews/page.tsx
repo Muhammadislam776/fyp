@@ -62,8 +62,8 @@ export default function InterviewsPage() {
         </p>
       </div>
 
-      {/* Hero Banner matching 5-Interviews.png */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#241f7a] via-[#3526b3] to-[#4e3ef4] p-8 text-white shadow-md">
+      {/* Hero Banner */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1726] via-[#0F1F33] to-[#0B6E6E] p-8 text-white shadow-md">
         <div className="relative z-10 max-w-lg">
           <span className="inline-block rounded-full bg-white/20 backdrop-blur-xs px-3 py-1 text-xs font-semibold text-white tracking-wide mb-3">
             Next interview · tomorrow 10:30 AM
@@ -71,19 +71,19 @@ export default function InterviewsPage() {
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
             {scheduledInterview.appliedJobTitle} at {scheduledInterview.company}
           </h2>
-          <p className="mt-2 text-xs text-indigo-100/90 leading-relaxed font-normal">
+          <p className="mt-2 text-xs text-[#E8EEF5]/90 leading-relaxed font-normal">
             AI video interview, 25 minutes. Find a quiet spot, check your lighting, and take a breath. You are ready.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href={`/candidate/interviews/${scheduledInterview.id}`}
-              className="rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-[#3127a3] shadow-sm hover:bg-slate-50 transition"
+              className="rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-[#0B6E6E] shadow-sm hover:bg-[#E6F4F3] transition"
             >
               Join interview room
             </Link>
             <Link
               href={`/candidate/interviews/${scheduledInterview.id}?test=1`}
-              className="rounded-xl border border-white/40 bg-white/10 backdrop-blur-xs px-5 py-2.5 text-xs font-bold text-white hover:bg-white/20 transition"
+              className="rounded-lg border border-white/40 bg-white/10 backdrop-blur-xs px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/20 transition"
             >
               Test camera and mic
             </Link>
@@ -94,16 +94,16 @@ export default function InterviewsPage() {
         <div className="absolute right-0 top-0 bottom-0 w-1/2 pointer-events-none hidden md:flex items-center justify-end pr-8 opacity-95">
           <svg width="340" height="180" viewBox="0 0 340 180" fill="none">
             {/* Webcam window */}
-            <rect x="20" y="20" width="180" height="130" rx="14" fill="#1e1b4b" stroke="#6366f1" strokeWidth="2.5" />
-            <circle cx="36" cy="36" r="3.5" fill="#f43f5e" />
-            <rect x="65" y="45" width="90" height="80" rx="10" fill="#312e81" stroke="#818cf8" strokeWidth="1.5" strokeDasharray="4 4" />
-            <circle cx="110" cy="75" r="18" fill="#a5b4fc" />
-            <path d="M90 120 C90 100 130 100 130 120" fill="#a5b4fc" />
+            <rect x="20" y="20" width="180" height="130" rx="14" fill="#0B1726" stroke="#4FB3AD" strokeWidth="2.5" />
+            <circle cx="36" cy="36" r="3.5" fill="#F59E0B" />
+            <rect x="65" y="45" width="90" height="80" rx="10" fill="#1A3350" stroke="#4FB3AD" strokeWidth="1.5" strokeDasharray="4 4" />
+            <circle cx="110" cy="75" r="18" fill="#CCE9E7" />
+            <path d="M90 120 C90 100 130 100 130 120" fill="#CCE9E7" />
 
             {/* Speech bubble */}
             <rect x="180" y="25" width="130" height="60" rx="12" fill="#ffffff" />
             <polygon points="190,85 185,95 205,85" fill="#ffffff" />
-            <circle cx="205" cy="45" r="6" fill="#6366f1" />
+            <circle cx="205" cy="45" r="6" fill="#0E8A85" />
             <line x1="220" y1="42" x2="280" y2="42" stroke="#94a3b8" strokeWidth="3" strokeLinecap="round" />
             <line x1="220" y1="52" x2="260" y2="52" stroke="#cbd5e1" strokeWidth="3" strokeLinecap="round" />
 
@@ -142,7 +142,7 @@ export default function InterviewsPage() {
                   onClick={() => setActiveTab(tab)}
                   className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                     isActive
-                      ? "bg-[#4338ca] text-white shadow-xs"
+                      ? "bg-[#0B6E6E] text-white shadow-xs"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
@@ -183,13 +183,13 @@ export default function InterviewsPage() {
               <div className="flex items-center gap-2 shrink-0">
                 <Link
                   href="/candidate/interviews/cand-app-1"
-                  className="rounded-xl bg-[#4338ca] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3] transition"
+                  className="rounded-lg bg-[#0B6E6E] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition"
                 >
                   Join
                 </Link>
                 <button
                   type="button"
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                 >
                   Reschedule
                 </button>
@@ -225,13 +225,13 @@ export default function InterviewsPage() {
               <div className="flex items-center gap-2 shrink-0">
                 <Link
                   href="/candidate/interviews/cand-app-6"
-                  className="rounded-xl bg-[#4338ca] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3] transition"
+                  className="rounded-lg bg-[#0B6E6E] px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition"
                 >
                   Join
                 </Link>
                 <button
                   type="button"
-                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
                 >
                   Reschedule
                 </button>
@@ -243,7 +243,7 @@ export default function InterviewsPage() {
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-bold text-slate-900">Completed interviews</h2>
-              <Link href="/candidate/results" className="text-xs font-bold text-[#4338ca] hover:underline">
+              <Link href="/candidate/results" className="text-xs font-bold text-[#0B6E6E] hover:text-[#095858] hover:underline">
                 All results
               </Link>
             </div>

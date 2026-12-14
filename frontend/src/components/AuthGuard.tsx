@@ -95,7 +95,7 @@ export default function AuthGuard({
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f8f9fd] p-6 font-sans">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#4338ca] border-t-transparent" />
+          <div className="h-8 w-8 animate-spin rounded-full border-3 border-[#0B6E6E] border-t-transparent" />
           <p className="text-xs font-semibold text-slate-500">Verifying authorized access...</p>
         </div>
       </main>

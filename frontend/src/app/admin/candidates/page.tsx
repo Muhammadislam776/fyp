@@ -3,6 +3,29 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authenticatedFetch } from "@/lib/auth";
 
+type ResumeEntry = {
+  title?: string;
+  company?: string;
+  dates?: string;
+  description?: string;
+  details?: string;
+  degree?: string;
+  institute?: string;
+  name?: string;
+  skills?: string[];
+};
+
+type ResumeProfile = {
+  skills?: string[];
+  languages?: string[];
+  experience?: { title?: string; summary?: string; level?: string };
+  education?: { degree?: string; institute?: string };
+  work_experience?: ResumeEntry[];
+  education_history?: ResumeEntry[];
+  projects?: ResumeEntry[];
+  certifications?: string[];
+};
+
 type Candidate = {
   id: number | string;
   full_name: string;
@@ -17,6 +40,8 @@ type Candidate = {
   applications_count: number;
   resume_url?: string;
   resume_file_name?: string;
+  languages?: string[];
+  parsed_profile?: ResumeProfile;
 };
 
 export default function AdminCandidatesPage() {
@@ -95,7 +120,7 @@ export default function AdminCandidatesPage() {
             Candidates
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">AiDigitech</span>
+            Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">SmartHire</span>
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Manage and review all candidate profiles
@@ -498,7 +523,7 @@ export default function AdminCandidatesPage() {
                 <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Education</span>
                   <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 font-medium">
-                    {selectedCandidate.education || "Bachelor of Science"}
+                    {selectedCandidate.education || "Not specified"}
                   </p>
                 </div>
 
@@ -519,6 +544,70 @@ export default function AdminCandidatesPage() {
                     </div>
                   </div>
                 )}
+
+                {selectedCandidate.languages && selectedCandidate.languages.length > 0 && (
+                  <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">
+                      Languages
+                    </span>
+                    <p className="text-xs text-slate-700 dark:text-slate-200">
+                      {selectedCandidate.languages.join(", ")}
+                    </p>
+                  </div>
+                )}
+
+                {selectedCandidate.parsed_profile?.work_experience?.length ? (
+                  <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">
+                      Resume Experience
+                    </span>
+                    <div className="space-y-3">
+                      {selectedCandidate.parsed_profile.work_experience.map((item, index) => (
+                        <div key={`${item.company || item.title || "experience"}-${index}`}>
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                            {[item.title, item.company].filter(Boolean).join(" · ") || "Experience"}
+                          </p>
+                          {(item.dates || item.description || item.details) && (
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                              {[item.dates, item.description, item.details].filter(Boolean).join(" — ")}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedCandidate.parsed_profile?.education_history?.length ? (
+                  <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">
+                      Education History
+                    </span>
+                    <div className="space-y-2">
+                      {selectedCandidate.parsed_profile.education_history.map((item, index) => (
+                        <p key={`${item.institute || item.degree || "education"}-${index}`} className="text-xs text-slate-700 dark:text-slate-200">
+                          {[item.degree, item.institute, item.dates, item.details].filter(Boolean).join(" · ")}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedCandidate.parsed_profile?.projects?.length ? (
+                  <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">
+                      Projects
+                    </span>
+                    <div className="space-y-2">
+                      {selectedCandidate.parsed_profile.projects.map((item, index) => (
+                        <p key={`${item.name || "project"}-${index}`} className="text-xs text-slate-700 dark:text-slate-200">
+                          <span className="font-semibold">{item.name || "Project"}</span>
+                          {item.description ? ` — ${item.description}` : ""}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               {/* Resume File Download / View Section */}

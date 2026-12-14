@@ -326,7 +326,7 @@ export default function AdminOverviewPage() {
 
         {/* Card 2: Registered Candidates */}
         <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700/80 p-5 shadow-xs hover:shadow-md transition-all duration-300 hover:-translate-y-1 group relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-purple-500 to-indigo-500" />
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#0F1F33] to-[#0B6E6E]" />
           <div className="flex items-center justify-between">
             <div>
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
@@ -336,7 +336,7 @@ export default function AdminOverviewPage() {
                 <AnimatedCount value={stats.total_candidates} />
               </p>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
+            <div className="w-12 h-12 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
               👥
             </div>
           </div>
@@ -525,7 +525,7 @@ export default function AdminOverviewPage() {
         <div className="lg:col-span-5 bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700/80 shadow-xs p-6 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/60 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 flex items-center justify-center font-bold">
+              <div className="w-9 h-9 rounded-xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center font-bold">
                 ⚡
               </div>
               <div>
@@ -535,7 +535,7 @@ export default function AdminOverviewPage() {
                 <p className="text-[11px] text-slate-400">System Governance &amp; Activity</p>
               </div>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#CCE9E7] text-[#095858] dark:bg-[#0B6E6E]/30 dark:text-[#4FB3AD]">
               Optimal
             </span>
           </div>
@@ -751,7 +751,7 @@ export default function AdminOverviewPage() {
           href="/admin/candidates"
           className="p-5 rounded-3xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 shadow-xs hover:border-[#0284c7] hover:shadow-md transition-all duration-300 group"
         >
-          <div className="w-11 h-11 rounded-2xl bg-purple-50 dark:bg-purple-900/30 text-purple-600 flex items-center justify-center font-bold text-xl mb-3 shadow-xs group-hover:scale-105 transition">
+          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center font-bold text-xl mb-3 shadow-xs group-hover:scale-105 transition">
             👤
           </div>
           <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-[#0284c7] transition text-sm">

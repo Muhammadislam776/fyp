@@ -36,10 +36,21 @@ R2_MAX_RECORDING_BYTES = int(
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
+# Retell AI Voice Agent
+RETELL_API_KEY = os.getenv("RETELL_API_KEY", "").strip()
+RETELL_AGENT_ID = os.getenv("RETELL_AGENT_ID", "agent_6ccb72743b82c8c0eea3dcef59").strip()
+
+# D-ID Expressive Avatar Echo Agent
+DID_API_KEY = os.getenv("DID_API_KEY", "").strip()
+DID_AGENT_ID = os.getenv("DID_AGENT_ID", "v2_agt__L2ph9LM").strip()
+DID_CLIENT_KEY = os.getenv("DID_CLIENT_KEY", "").strip()
+
 # ------------------------------------------------------------------
 # Applications
 # ------------------------------------------------------------------
 INSTALLED_APPS = [
+    "daphne",
+    "channels",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -95,42 +106,34 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
 
 # ------------------------------------------------------------------
-# Database
+# Database (Supabase PostgreSQL via DATABASE_URL)
 # ------------------------------------------------------------------
 import urllib.parse
 
 database_url = os.getenv("DATABASE_URL")
-if database_url:
-    # Parse standard connection strings (e.g. postgres://user:pass@host:port/dbname)
-    url = urllib.parse.urlparse(database_url)
-    query = urllib.parse.parse_qs(url.query)
-    db_options = {}
-    if query.get("sslmode"):
-        db_options["sslmode"] = query["sslmode"][0]
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": urllib.parse.unquote(url.path.lstrip("/")),
-            "USER": urllib.parse.unquote(url.username or ""),
-            "PASSWORD": urllib.parse.unquote(url.password or ""),
-            "HOST": url.hostname or "127.0.0.1",
-            "PORT": str(url.port) if url.port else "5432",
-            **({"OPTIONS": db_options} if db_options else {}),
-        }
+if not database_url:
+    raise RuntimeError(
+        "DATABASE_URL is required. Set your Supabase connection string in backend/.env."
+    )
+
+url = urllib.parse.urlparse(database_url)
+query = urllib.parse.parse_qs(url.query)
+db_options = {"sslmode": query["sslmode"][0] if query.get("sslmode") else "require"}
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": urllib.parse.unquote(url.path.lstrip("/")),
+        "USER": urllib.parse.unquote(url.username or ""),
+        "PASSWORD": urllib.parse.unquote(url.password or ""),
+        "HOST": url.hostname or "",
+        "PORT": str(url.port) if url.port else "5432",
+        "OPTIONS": db_options,
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("DB_NAME", "ai_interview_db"),
-            "USER": os.getenv("DB_USER", "interview_user"),
-            "PASSWORD": os.getenv("DB_PASSWORD", ""),      # .env mein DB_PASSWORD=...
-            "HOST": os.getenv("DB_HOST", "127.0.0.1"),
-            "PORT": os.getenv("DB_PORT", "5432"),
-        }
-    }
+}
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -166,6 +169,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "locations": "120/min",
+    },
 }
 
 SIMPLE_JWT = {
@@ -184,7 +190,11 @@ _extra_origins = [
     for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
     if o.strip()
 ]
-_allowed_origins = list(dict.fromkeys([FRONTEND_URL, "http://localhost:3000", *_extra_origins]))
+_allowed_origins = list(
+    dict.fromkeys(
+        [FRONTEND_URL, "http://localhost:3000", "http://127.0.0.1:3000", *_extra_origins]
+    )
+)
 CORS_ALLOWED_ORIGINS = [o for o in _allowed_origins if o.startswith(("http://", "https://"))]
 CORS_ALLOWED_ORIGIN_REGEXES = [r"^https://.*\.vercel\.app$"]
 CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "True").lower() == "true"

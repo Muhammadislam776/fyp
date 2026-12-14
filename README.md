@@ -1,3 +1,6 @@
+﻿<p align="center">
+  <img src="frontend/public/brand/logo-full-light.svg" alt="SmartHire logo" width="240" />
+</p>
 # AI-Powered Automated Recruitment System
 
 **A Comprehensive Software Engineering & AI Solution for Automated Talent Acquisition, Resume Intelligence, and Voice-Driven Technical Interviews**
@@ -500,16 +503,7 @@ cd F:\fyp\backend
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Verify or create .env file with required credentials:
-# SECRET_KEY=your_django_secret
-# DEBUG=True
-# DATABASE_URL=postgres://postgres:password@localhost:5432/ai_interview_db
-# GEMINI_API_KEY=AIzaSy...
-# CLOUDFLARE_R2_ACCOUNT_ID=749a442f5a685cc82b0c9c230d5cb3d8
-# CLOUDFLARE_R2_ACCESS_KEY_ID=6095b7790a55dc8795aed5e5b9dcc7e2
-# CLOUDFLARE_R2_SECRET_ACCESS_KEY=25dfe66d50223ed5173fbadc9f0700d7...
-# CLOUDFLARE_R2_BUCKET_NAME=ai-interview-recording
-# CLOUDFLARE_R2_ENDPOINT_URL=https://749a442f5a685cc82b0c9c230d5cb3d8.r2.cloudflarestorage.com
+# 4. Create .env using backend/.env.example and set your credentials
 
 # 5. Apply migrations
 python manage.py migrate
@@ -520,6 +514,20 @@ python seed_data.py
 # 7. Start Django development server
 python manage.py runserver 127.0.0.1:8000
 ```
+
+### Deploy the backend to Render
+
+The root `render.yaml` configures the backend service to use `backend` as its root,
+install `backend/requirements.txt`, and launch Daphne with Render's assigned port.
+For an existing Render service, set the Root Directory to `backend`, the Build
+Command to `pip install -r requirements.txt`, and the Start Command to
+`python -m daphne -b 0.0.0.0 -p $PORT config.asgi:application` (or sync the service
+from the Blueprint).
+
+Add the backend's required environment variables in Render's Environment settings.
+At minimum, configure `DATABASE_URL` and a strong `DJANGO_SECRET_KEY`; configure
+the AI and storage keys used by your enabled features as needed. Do not commit
+`backend/.env` or paste credentials into documentation.
 
 ### Step 2: Frontend Setup
 ```bash
@@ -554,5 +562,22 @@ Open **`http://localhost:3000`** in Google Chrome or Microsoft Edge with webcam 
 ## 📄 License & Academic Integrity
 
 Developed for academic fulfillment of the Bachelor of Science in Computer Science / Software Engineering degree at **COMSATS University Islamabad, Vehari Campus**. All rights reserved © 2026.
-#   f y p  
- 
+
+
+## Location seed data (countries and cities)
+
+- **Dataset**: Exported from [country-state-city](https://www.npmjs.com/package/country-state-city) (**GPL-3.0** license) into `backend/seeds/countries.json` (250 countries) and `backend/seeds/cities.json` (148,038 cities) for offline seeding.
+- **Run migrations and seed (idempotent):**
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe manage.py migrate
+..\.venv\Scripts\python.exe manage.py seed_locations
+```
+
+Or via npm from `frontend/`:
+
+```powershell
+cd frontend
+npm run seed:locations
+```

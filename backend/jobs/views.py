@@ -1,21 +1,26 @@
 import os
 import io
+import time
 import uuid
 import logging
 from datetime import timedelta
+from django.conf import settings
+from django.core import signing
 from django.utils import timezone
-from django.db.models import Avg, Q
+from django.db.models import Avg, Case, IntegerField, Q, When
+from django.db import transaction
 from django.core.files.base import ContentFile
 from rest_framework import generics, permissions, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from .models import (
-    JobOpening, CandidateApplication, InterviewAnswer,
+    JobOpening, CandidateApplication, InterviewAnswer, DIDEchoSession,
     JobPost, CandidateInfo, Application, Interview, InterviewQuestion,
     InterviewTranscript, InterviewResult, Plan, ApiKey,
-    ApplicationQuestionnaire, VoluntaryDisclosure,
+    ApplicationQuestionnaire, VoluntaryDisclosure, Country, City,
 )
 from .r2 import (
     R2ConfigurationError,
@@ -29,11 +34,67 @@ from .serializers import (
     JobOpeningSerializer, CandidateApplicationSerializer,
     JobPostSerializer, CandidateInfoSerializer, ApplicationSerializer,
     InterviewSerializer, PlanSerializer, ApiKeySerializer,
+    CountrySerializer, CitySerializer,
 )
 
 logger = logging.getLogger(__name__)
-from .gemini_service import analyze_resume_and_match, evaluate_interview_answers
+
+
+def _interview_profile_context(application: CandidateApplication) -> dict:
+    profile = application.parsed_data if isinstance(application.parsed_data, dict) else {}
+    return {
+        key: profile.get(key)
+        for key in ("skills", "languages", "experience", "education", "work_experience", "education_history", "projects")
+        if profile.get(key)
+    }
+
+
+def _ensure_application_interview_questions(application: CandidateApplication) -> list[str]:
+    questions = application.interview_questions
+    if isinstance(questions, list) and questions:
+        return questions
+
+    job = application.job
+    if job.interview_questions:
+        questions = [
+            str(question).strip()
+            for question in job.interview_questions
+            if str(question).strip()
+        ][:12]
+    else:
+        questions = generate_interview_questions(
+            {
+                "title": job.title,
+                "company": job.company,
+                "department": job.department,
+                "description": job.description,
+                "technical_skills": job.technical_skills or [],
+                "interview_duration": job.interview_duration,
+            },
+            candidate_profile=_interview_profile_context(application),
+        )
+    application.interview_questions = questions
+    application.save(update_fields=["interview_questions", "updated_at"])
+    return questions
+from .gemini_service import (
+    analyze_resume_and_match,
+    evaluate_interview_answers,
+    generate_interview_questions,
+    respond_to_interview_message,
+)
 from .resume_parser import extract_resume_text
+from .retell_service import (
+    RetellServiceError,
+    create_retell_web_call,
+    get_retell_call,
+    normalize_retell_transcript,
+    stop_retell_call,
+)
+from .did_service import (
+    DIDServiceError,
+    close_did_echo_sessions_for_application,
+    create_did_echo_session,
+)
 from accounts.permissions import (
     IsApprovedRecruiter,
     IsCandidate,
@@ -47,79 +108,89 @@ class RecruiterDashboardAnalyticsView(APIView):
     permission_classes = [IsApprovedRecruiter]
 
     def get(self, request):
-        total_candidates = User.objects.filter(role="candidate").count()
+        applications = CandidateApplication.objects.all()
+        total_candidates = applications.values("email").distinct().count()
         total_jobs = JobOpening.objects.count()
         active_jobs = JobOpening.objects.filter(expiry_status__iexact="active").count()
-        total_applications = CandidateApplication.objects.count()
+        total_applications = applications.count()
 
-        # Database aggregated numbers
-        rec_strong = CandidateApplication.objects.filter(recommendation__icontains="strongly").count()
+        rec_strong = applications.filter(recommendation__icontains="strongly").count()
         rec_rec = CandidateApplication.objects.filter(
             Q(recommendation__iexact="recommended") | Q(recommendation__iexact="recommend")
         ).count()
-        rec_not = CandidateApplication.objects.filter(recommendation__icontains="not").count()
-        rec_review = CandidateApplication.objects.filter(
+        rec_not = applications.filter(recommendation__icontains="not").count()
+        rec_review = applications.filter(
             Q(recommendation__icontains="review") | Q(recommendation__icontains="conditional")
         ).count()
 
-        strongly_recommended_val = rec_strong or 45
-        recommended_val = rec_rec or 7
-        not_recommended_val = rec_not or 6
-        conditional_val = rec_review or 3
-
-        app_pending = CandidateApplication.objects.filter(status__icontains="pending").count()
-        app_review = CandidateApplication.objects.filter(status__icontains="review").count()
-        app_interview = CandidateApplication.objects.filter(status__icontains="interview").count()
-        app_selected = CandidateApplication.objects.filter(
+        app_pending = applications.filter(status__icontains="pending").count()
+        app_review = applications.filter(status__icontains="review").count()
+        app_interview = applications.filter(
+            Q(status__in=[
+                "Interview Approved",
+                "Interview Scheduled",
+                "Interview In Progress",
+                "Interview Completed",
+            ])
+        ).count()
+        app_selected = applications.filter(
             Q(status__icontains="selected") | Q(status__icontains="hired") | Q(status__icontains="shortlisted")
         ).count()
-        app_rejected = CandidateApplication.objects.filter(status__icontains="rejected").count()
+        app_rejected = applications.filter(
+            Q(status__icontains="rejected") | Q(status="Interview Declined")
+        ).count()
 
-        avg_score = CandidateApplication.objects.aggregate(avg=Avg("match_score"))["avg"]
-        quality_score = int(round(avg_score)) if avg_score else 83
+        avg_score = applications.aggregate(avg=Avg("match_score"))["avg"]
+        quality_score = int(round(avg_score)) if avg_score is not None else 0
+        age_bands = [
+            ("u19", "19 and under"),
+            ("20_29", "20-29"),
+            ("30_39", "30-39"),
+            ("40_49", "40-49"),
+            ("50_59", "50-59"),
+            ("60_69", "60-69"),
+            ("70_plus", "70+"),
+        ]
+        age_distribution = []
+        for value, label in age_bands:
+            count = applications.filter(voluntary_disclosure__age_band=value).count()
+            if count >= 5:
+                age_distribution.append({"range": label, "count": count})
+
+        def percent_of_total(count):
+            return round((count / total_applications) * 100) if total_applications else 0
 
         analytics = {
             "candidate_recommendations": {
-                "strongly_recommended": strongly_recommended_val,
-                "recommended": recommended_val,
-                "conditional": conditional_val,
-                "not_recommended": not_recommended_val,
+                "strongly_recommended": rec_strong,
+                "recommended": rec_rec,
+                "conditional": rec_review,
+                "not_recommended": rec_not,
             },
-            "age_distribution": [
-                {"range": "18-24", "count": 12, "color": "#0d6efd"},
-                {"range": "25-34", "count": 28, "color": "#198754"},
-                {"range": "35-44", "count": 15, "color": "#ffc107"},
-                {"range": "45-54", "count": 5, "color": "#fd7e14"},
-                {"range": "55+", "count": 1, "color": "#6c757d"},
-            ],
+            "age_distribution": age_distribution,
             "hiring_funnel": [
-                {"stage": "Applications", "count": total_applications or 61, "color": "#0d6efd", "pct": 100},
-                {"stage": "Screened", "count": int((total_applications or 61) * 0.85), "color": "#0dcaf0", "pct": 85},
-                {"stage": "Interview", "count": app_interview or 10, "color": "#ffc107", "pct": 40},
-                {"stage": "Shortlisted", "count": 8, "color": "#6f42c1", "pct": 25},
-                {"stage": "Selected", "count": app_selected or 2, "color": "#198754", "pct": 12},
+                {"stage": "Applications", "count": total_applications, "pct": percent_of_total(total_applications)},
+                {"stage": "Screened", "count": total_applications, "pct": percent_of_total(total_applications)},
+                {"stage": "Interview", "count": app_interview, "pct": percent_of_total(app_interview)},
+                {"stage": "Shortlisted", "count": app_selected, "pct": percent_of_total(app_selected)},
+                {"stage": "Selected", "count": app_selected, "pct": percent_of_total(app_selected)},
             ],
             "application_status": [
-                {"status": "Pending", "count": app_pending or 3, "color": "#3498db"},
-                {"status": "Under Review", "count": app_review or 5, "color": "#8b5cf6"},
-                {"status": "Interview", "count": app_interview or 58, "color": "#f59e0b"},
-                {"status": "Selected", "count": app_selected or 2, "color": "#10b981"},
-                {"status": "Rejected", "count": app_rejected or 0, "color": "#ef4444"},
+                {"status": "Pending", "count": app_pending},
+                {"status": "Under Review", "count": app_review},
+                {"status": "Interview", "count": app_interview},
+                {"status": "Selected", "count": app_selected},
+                {"status": "Rejected", "count": app_rejected},
             ],
             "overall_candidate_quality": quality_score,
-            "disability_status": [
-                {"label": "No", "percent": 23, "color": "#27ae60"},
-                {"label": "Prefer Not to Say", "percent": 13, "color": "#e67e22"},
-                {"label": "Yes", "percent": 0, "color": "#3498db"},
-            ],
         }
 
         return Response({
             "metrics": {
-                "total_jobs": total_jobs or 25,
-                "active_jobs": active_jobs or 25,
-                "total_candidates": total_candidates or 47,
-                "total_applications": total_applications or 61,
+                "total_jobs": total_jobs,
+                "active_jobs": active_jobs,
+                "total_candidates": total_candidates,
+                "total_applications": total_applications,
             },
             "analytics": analytics,
         })
@@ -177,13 +248,13 @@ class JobOpeningListCreateView(generics.ListCreateAPIView):
         serializer.save(created_by=user)
 
 
-class JobOpeningDetailView(generics.RetrieveDestroyAPIView):
+class JobOpeningDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = JobOpening.objects.all()
     serializer_class = JobOpeningSerializer
     lookup_field = "id"
 
     def get_permissions(self):
-        if self.request.method == "DELETE":
+        if self.request.method in {"PATCH", "PUT", "DELETE"}:
             return [IsApprovedRecruiter()]
         return [permissions.AllowAny()]
 
@@ -250,7 +321,45 @@ class CandidateApplicationListCreateView(APIView):
         name = data.get("name") or candidate_user.full_name or "Candidate"
         email = data.get("email") or candidate_user.email
         phone = data.get("phone", "")
-        location = data.get("location", "")
+
+        raw_country_id = data.get("country_id") or data.get("countryId")
+        raw_city_id = data.get("city_id") or data.get("cityId")
+        if not raw_country_id or not raw_city_id:
+            return Response(
+                {"detail": "Please select a valid country and city."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            country_id_int = int(raw_country_id)
+            city_id_int = int(raw_city_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Country and city IDs must be valid integers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        country_obj = Country.objects.filter(pk=country_id_int).first()
+        if not country_obj:
+            return Response(
+                {"detail": "Selected country was not found."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        city_obj = City.objects.filter(pk=city_id_int).first()
+        if not city_obj:
+            return Response(
+                {"detail": "Selected city was not found."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if city_obj.country_id != country_obj.id:
+            return Response(
+                {"detail": f"{city_obj.name} does not belong to {country_obj.name}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        location = f"{city_obj.name}, {country_obj.name}"
         experience = data.get("experience", "")
         career_level = data.get("career_level") or data.get("careerLevel", "Entry Level")
         interview_language = data.get("interview_language") or data.get("conductedLanguage", "English")
@@ -259,11 +368,12 @@ class CandidateApplicationListCreateView(APIView):
         resume_name = data.get("resumeFileName", "Resume.pdf")
         uploaded_resume = request.FILES.get("resume_file") or request.FILES.get("resumeFile") or request.FILES.get("resume")
         resume_bytes = None
+        resume_mime_type = ""
         if uploaded_resume:
             ext = os.path.splitext(uploaded_resume.name)[1].lower()
-            if ext not in [".pdf", ".docx", ".doc"]:
+            if ext not in [".pdf", ".docx", ".doc", ".jpg", ".jpeg", ".png", ".webp"]:
                 return Response(
-                    {"error": "Only PDF and Word (.docx/.doc) files are supported."},
+                    {"error": "Supported resume formats are PDF, Word (.docx/.doc), JPEG, PNG, and WebP."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if uploaded_resume.size > 10 * 1024 * 1024:
@@ -272,6 +382,13 @@ class CandidateApplicationListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             resume_name = uploaded_resume.name
+            resume_mime_type = {
+                ".pdf": "application/pdf",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".png": "image/png",
+                ".webp": "image/webp",
+            }.get(ext, "")
             try:
                 uploaded_resume.seek(0)
                 resume_bytes = uploaded_resume.read()
@@ -290,6 +407,18 @@ class CandidateApplicationListCreateView(APIView):
                 logger.warning(f"Resume text extraction failed: {e}")
 
         # AI Analysis and Matching Logic powered by Gemini API
+        job_data = {
+            "title": job.title,
+            "company": job.company,
+            "department": job.department,
+            "experience": job.experience,
+            "technical_skills": job.technical_skills or [],
+            "required_qualifications": job.required_qualifications or [],
+            "responsibilities": job.responsibilities or [],
+            "description": job.description,
+            "interview_questions": job.interview_questions or [],
+            "interview_duration": job.interview_duration,
+        }
         gemini_result = analyze_resume_and_match(
             candidate_data={
                 "name": name,
@@ -298,16 +427,10 @@ class CandidateApplicationListCreateView(APIView):
                 "skills": data.get("skills", ""),
                 "resume_file_name": resume_name,
             },
-            job_data={
-                "title": job.title,
-                "company": job.company,
-                "department": job.department,
-                "experience": job.experience,
-                "technical_skills": job.technical_skills or ["Problem Solving", "Communication", "Technical Knowledge"],
-                "responsibilities": job.responsibilities or [],
-                "description": job.description,
-            },
+            job_data=job_data,
             resume_text=resume_text,
+            resume_bytes=resume_bytes,
+            resume_mime_type=resume_mime_type,
         )
 
         match_score = gemini_result.get("match_score", 0)
@@ -316,12 +439,12 @@ class CandidateApplicationListCreateView(APIView):
         education_match_score = gemini_result.get("education_match_score", 0)
 
         # Enforce exact user-specified tiering logic:
-        # <= 60: Not Recommended / Not Eligible (No interview)
-        # 61 to 70: Conditional / Conditional (Recruiter Discretion) (Interview only if recruiter approves)
-        # 71 to 80: Recommended / Eligible (Interview allowed)
+        # <= 50: Not Recommended / Not Eligible (Cannot give interview)
+        # 51 to 65: Conditional / Conditional (Recruiter Discretion) (Interview only if recruiter approves)
+        # 66 to 80: Recommended / Eligible (Interview allowed)
         # 81 to 100: Highly Recommended / Directly Eligible (Priority) (Mandatory interview)
         from .gemini_service import classify_match_score
-        recommendation, eligibility, _ = classify_match_score(match_score)
+        recommendation, eligibility, interview_eligible = classify_match_score(match_score)
 
         matched = gemini_result.get("skills_matched", [])
         missing = gemini_result.get("skills_missing", [])
@@ -332,6 +455,83 @@ class CandidateApplicationListCreateView(APIView):
         experience_title = gemini_result.get("experience_title", f"Candidate for {job.title}")
         experience_desc = gemini_result.get("experience_desc", "")
         career_level = gemini_result.get("career_level") or career_level
+        parsed_profile = {
+            "name": gemini_result.get("full_name") or name,
+            "email": gemini_result.get("extracted_email") or email,
+            "phone": gemini_result.get("extracted_phone") or phone,
+            "location": gemini_result.get("extracted_location") or location,
+            "skills": gemini_result.get("extracted_skills") or matched,
+            "languages": gemini_result.get("languages") or [],
+            "experience": {
+                "title": experience_title,
+                "summary": experience_desc,
+                "level": career_level,
+            },
+            "work_experience": gemini_result.get("work_experience") or [],
+            "education": {
+                "degree": education,
+                "institute": education_institute,
+            },
+            "education_history": gemini_result.get("education_history") or [],
+            "projects": gemini_result.get("projects") or [],
+            "certifications": gemini_result.get("certifications") or [],
+            "match": {
+                "overall_score": match_score,
+                "skills_score": skills_match_score,
+                "experience_score": experience_match_score,
+                "education_score": education_match_score,
+                "skills_matched": matched,
+                "skills_missing": missing,
+                "recommendation": recommendation,
+                "eligibility": eligibility,
+                "method": gemini_result.get("scoring_method", "unknown"),
+                "formula": (
+                    f"round(0.40 * {skills_match_score} + "
+                    f"0.35 * {experience_match_score} + "
+                    f"0.25 * {education_match_score}) = {match_score}"
+                ),
+            },
+        }
+
+        interview_questions = []
+        if interview_eligible:
+            question_profile = {
+                key: parsed_profile[key]
+                for key in ("skills", "languages", "experience", "education", "work_experience", "education_history", "projects")
+                if parsed_profile.get(key)
+            }
+            interview_questions = (
+                [
+                    str(question).strip()
+                    for question in job_data["interview_questions"]
+                    if str(question).strip()
+                ][:12]
+                if job_data["interview_questions"]
+                else generate_interview_questions(
+                    job_data,
+                    candidate_profile=question_profile,
+                )
+            )
+
+        logger.info(
+            "Resume match job=%s method=%s score=round(0.40*%d + 0.35*%d + 0.25*%d)=%d "
+            "matched_skills=%s/%s matched=%s missing=%s recommendation=%s eligibility=%s "
+            "resume_text_chars=%d interview_questions=%d",
+            job.id,
+            gemini_result.get("scoring_method", "unknown"),
+            skills_match_score,
+            experience_match_score,
+            education_match_score,
+            match_score,
+            len(matched),
+            len(matched) + len(missing),
+            matched,
+            missing,
+            recommendation,
+            eligibility,
+            len(resume_text),
+            len(interview_questions),
+        )
 
         # Real profile contact info extraction from resume takes precedence over form defaults/garbage
         extracted_phone = gemini_result.get("extracted_phone")
@@ -346,23 +546,18 @@ class CandidateApplicationListCreateView(APIView):
         if extracted_email and extracted_email.strip():
             email = extracted_email.strip()
 
-        extracted_location = gemini_result.get("extracted_location")
-        if extracted_location and extracted_location.strip():
-            location = extracted_location.strip()
+        # Keep validated Country + City selection as canonical application location
 
         now_str = timezone.now().strftime("%B %d, %Y %H:%M")
         timeline = [
             {"step": "Application Submitted", "date": now_str, "completed": True},
             {"step": "Resume Screened (AI)", "date": now_str, "completed": True},
         ]
-        if match_score >= 81:
-            timeline.append({"step": "Priority Interview Invitation", "date": now_str, "completed": True})
-        elif match_score >= 71:
-            timeline.append({"step": "AI Interview Eligible", "date": now_str, "completed": True})
-        elif match_score >= 61:
-            timeline.append({"step": "Conditional Review (Pending Recruiter)", "date": now_str, "completed": True})
-        else:
-            timeline.append({"step": "Application Closed (Not Eligible)", "date": now_str, "completed": True})
+        timeline.append({
+            "step": "Pending Recruiter Interview Decision",
+            "date": now_str,
+            "completed": False,
+        })
 
         # Cloudflare R2 Upload for Resume File (PDF / Word)
         resume_r2_key = ""
@@ -391,6 +586,8 @@ class CandidateApplicationListCreateView(APIView):
             email=email,
             phone=phone,
             location=location,
+            country=country_obj,
+            city=city_obj,
             experience=experience,
             career_level=career_level,
             education=education,
@@ -408,10 +605,12 @@ class CandidateApplicationListCreateView(APIView):
             experience_match_score=experience_match_score,
             education_match_score=education_match_score,
             recommendation=recommendation,
-            status="Interview Scheduled" if match_score >= 60 else "Application Submitted",
+            status="Pending Interview Approval",
             overall_score=0,
             skills_matched=matched,
             skills_missing=missing,
+            parsed_data=parsed_profile,
+            interview_questions=interview_questions,
             education_analysis=education_analysis,
             skill_analysis_text=skill_analysis_text,
             timeline=timeline,
@@ -481,57 +680,134 @@ class CandidateInterviewSessionView(APIView):
                 "savedAnswers": application.transcript or [],
             })
 
+        if not application.recruiter_approved_interview:
+            return Response(
+                {
+                    "detail": "This interview is waiting for recruiter approval.",
+                    "code": "interview_approval_pending",
+                    "status": application.status,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         if application.status not in ["Interview Scheduled", "Interview In Progress"]:
             application.status = "Interview Scheduled"
             application.save()
 
-        # Dynamic questions based on duration: 5 questions for 5 min, 10 for 10 min
-        duration_raw = (application.job.interview_duration or "5 minutes").lower()
-        is_ten_min = "10" in duration_raw
-        total_minutes = 10 if is_ten_min else 5
-        total_seconds = total_minutes * 60
-        required_q_count = 10 if is_ten_min else 5
-
-        job_title = application.job.title
-        skills = application.job.technical_skills or []
-        skills_str = ", ".join(skills[:3]) if skills else "your core technical toolset"
-
-        question_pool = [
-            f"Welcome to your interview with {application.job.company}! Please introduce yourself and highlight why you are interested in the {job_title} role.",
-            f"Could you walk us through a key project where you utilized {skills_str} and the impact it achieved?",
-            f"How do you approach debugging complex technical problems or architecting reliable solutions under tight deadlines?",
-            f"Describe a situation where you had to adapt quickly to a major requirement change or learn a new tool on short notice.",
-            f"What are your core engineering strengths, and what goals do you hope to accomplish in your first year in this {job_title} role?",
-            f"How do you ensure data security, system scalability, and test quality in your daily engineering workflow?",
-            f"Can you explain a time you collaborated with team members across different disciplines to solve a critical issue?",
-            f"What development principles or architectural patterns do you prioritize when building sustainable software?",
-            f"How do you stay up to date with evolving industry trends, technologies, and best practices?",
-            f"Finally, what makes you a standout candidate for {application.job.company}, and do you have any closing thoughts for us?"
-        ]
-
-        selected_texts = question_pool[:required_q_count]
+        job = application.job
+        questions_text = _ensure_application_interview_questions(application)
         questions = [
             {
                 "id": f"{application.id}-q{idx+1}",
                 "order": idx + 1,
                 "text": text,
             }
-            for idx, text in enumerate(selected_texts)
+            for idx, text in enumerate(questions_text)
         ]
+
+        transcript = application.transcript if isinstance(application.transcript, list) else []
+        if not transcript and questions:
+            transcript = [{
+                "id": f"{application.id}-interviewer-1",
+                "sender": "ai",
+                "text": questions[0]["text"],
+                "timestamp": timezone.localtime().strftime("%I:%M %p"),
+                "isQuestion": True,
+            }]
+            application.transcript = transcript
+            application.save(update_fields=["transcript", "updated_at"])
 
         return Response({
             "applicationId": application.id,
-            "jobTitle": application.job.title,
-            "company": application.job.company,
+            "jobTitle": job.title,
+            "company": job.company,
             "candidateName": application.candidate.get_full_name() or application.name,
             "status": application.status,
-            "interviewDuration": f"{total_minutes} minutes",
-            "durationMinutes": total_minutes,
-            "totalSeconds": total_seconds,
-            "questionDurationSeconds": 60,
             "alreadyCompleted": False,
             "questions": questions,
-            "savedAnswers": application.transcript or [],
+            "savedAnswers": transcript,
+        })
+
+
+class CandidateInterviewResponseView(APIView):
+    permission_classes = [IsCandidate]
+
+    def post(self, request, pk):
+        message = request.data.get("message", "")
+        if not isinstance(message, str) or not message.strip():
+            return Response({"detail": "A message is required."}, status=status.HTTP_400_BAD_REQUEST)
+        message = message.strip()
+        if len(message) > 4000:
+            return Response({"detail": "Interview messages must be 4,000 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            try:
+                application = CandidateApplication.objects.select_for_update().select_related("job", "candidate").get(
+                    id=pk,
+                    candidate=request.user,
+                )
+            except CandidateApplication.DoesNotExist:
+                return Response({"detail": "Interview not found."}, status=status.HTTP_404_NOT_FOUND)
+
+            if _is_interview_completed(application):
+                return Response({"detail": "This interview has already been completed."}, status=status.HTTP_409_CONFLICT)
+            if not application.recruiter_approved_interview:
+                return Response(
+                    {"detail": "This interview is waiting for recruiter approval.", "code": "interview_approval_pending"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if application.status in ["Interview Declined", "Rejected"]:
+                return Response({"detail": "This interview is no longer available."}, status=status.HTTP_409_CONFLICT)
+
+            job = application.job
+            job_data = {
+                "title": job.title,
+                "company": job.company,
+                "department": job.department,
+                "description": job.description,
+                "technical_skills": job.technical_skills or [],
+                "interview_questions": job.interview_questions or [],
+                "interview_duration": job.interview_duration,
+            }
+            interview_questions = _ensure_application_interview_questions(application)
+
+            transcript = application.transcript if isinstance(application.transcript, list) else []
+            if not transcript and interview_questions:
+                transcript.append({
+                    "id": f"{application.id}-interviewer-1",
+                    "sender": "ai",
+                    "text": interview_questions[0],
+                    "timestamp": timezone.localtime().strftime("%I:%M %p"),
+                    "isQuestion": True,
+                })
+
+            interviewer_reply = respond_to_interview_message(
+                job_data,
+                application.candidate.get_full_name() or application.name,
+                transcript,
+                message,
+            )
+            candidate_message = {
+                "id": f"{application.id}-candidate-{uuid.uuid4().hex}",
+                "sender": "candidate",
+                "text": message,
+                "timestamp": timezone.localtime().strftime("%I:%M %p"),
+            }
+            interviewer_message = {
+                "id": f"{application.id}-interviewer-{uuid.uuid4().hex}",
+                "sender": "ai",
+                "text": interviewer_reply,
+                "timestamp": timezone.localtime().strftime("%I:%M %p"),
+                "isQuestion": True,
+            }
+            application.transcript = [*transcript, candidate_message, interviewer_message]
+            if application.status != "Interview In Progress":
+                application.status = "Interview In Progress"
+            application.save(update_fields=["transcript", "status", "updated_at"])
+
+        return Response({
+            "candidateMessage": candidate_message,
+            "interviewerMessage": interviewer_message,
         })
 
 
@@ -548,6 +824,12 @@ class ScheduleInterviewView(APIView):
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        if app.status in ["Interview Declined", "Rejected"]:
+            return Response(
+                {"error": "This application has been declined and cannot be scheduled."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
         # Permanent retake prevention: if interview is already completed, block scheduling/rescheduling
         if _is_interview_completed(app):
             return Response(
@@ -560,35 +842,21 @@ class ScheduleInterviewView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Enforce user tiering rules for candidates
-        if request.user.role == "candidate":
-            score = app.match_score or 0
-            can_schedule = False
-            if score >= 71:
-                can_schedule = True
-            elif 61 <= score <= 70 and getattr(app, "recruiter_approved_interview", False):
-                can_schedule = True
+        if request.user.role != "candidate":
+            return Response(
+                {"error": "Only the candidate can schedule or start their approved interview."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-            if not can_schedule:
-                if score <= 60:
-                    return Response(
-                        {
-                            "error": "Interview scheduling is unavailable. Your resume match score (<= 60%) does not meet the eligibility requirement.",
-                            "recommendation": app.recommendation,
-                            "eligibility": app.eligibility,
-                        },
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
-                else: # 61 - 70
-                    return Response(
-                        {
-                            "error": "Your application is currently under Conditional Review (61-70%). Interview scheduling requires recruiter approval.",
-                            "recommendation": app.recommendation,
-                            "eligibility": app.eligibility,
-                            "conditional_pending": True,
-                        },
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
+        if not app.can_schedule_interview:
+            return Response(
+                {
+                    "error": "Interview scheduling is available after the recruiter approves your interview.",
+                    "code": "interview_approval_pending",
+                    "eligibility": app.eligibility,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         base = timezone.now() + timedelta(days=1)
         slots = [
@@ -613,6 +881,12 @@ class ScheduleInterviewView(APIView):
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        if app.status in ["Interview Declined", "Rejected"]:
+            return Response(
+                {"error": "This application has been declined and cannot be scheduled."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
         # Permanent retake prevention: if interview is already completed, block scheduling/rescheduling
         if _is_interview_completed(app):
             return Response(
@@ -625,40 +899,32 @@ class ScheduleInterviewView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Enforce user tiering rules for candidates
-        if request.user.role == "candidate":
-            score = app.match_score or 0
-            can_schedule = False
-            if score >= 71:
-                can_schedule = True
-            elif 61 <= score <= 70 and getattr(app, "recruiter_approved_interview", False):
-                can_schedule = True
+        if request.user.role != "candidate":
+            return Response(
+                {"error": "Only the candidate can schedule or start their approved interview."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
-            if not can_schedule:
-                if score <= 60:
-                    return Response(
-                        {
-                            "error": "Interview scheduling is unavailable. Your resume match score (<= 60%) does not meet the eligibility requirement.",
-                            "recommendation": app.recommendation,
-                            "eligibility": app.eligibility,
-                        },
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
-                else: # 61 - 70
-                    return Response(
-                        {
-                            "error": "Your application is currently under Conditional Review (61-70%). Interview scheduling requires recruiter approval.",
-                            "recommendation": app.recommendation,
-                            "eligibility": app.eligibility,
-                            "conditional_pending": True,
-                        },
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
+        if not app.can_schedule_interview:
+            return Response(
+                {
+                    "error": "Interview scheduling is available after the recruiter approves your interview.",
+                    "code": "interview_approval_pending",
+                    "eligibility": app.eligibility,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         scheduled_date_raw = (
             request.data.get("scheduled_date")
             or request.data.get("scheduledDate")
         )
+        language = str(request.data.get("language") or request.data.get("interview_language") or "").strip()
+        if language and language.lower() not in {"english", "urdu"}:
+            return Response(
+                {"error": "Interview language must be English or Urdu."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         parsed_dt = None
         if scheduled_date_raw:
             for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
@@ -677,8 +943,19 @@ class ScheduleInterviewView(APIView):
             scheduled_date = str(scheduled_date_raw) if scheduled_date_raw else timezone.now().strftime("%B %d, %Y %I:%M %p")
 
         app.status = "Interview Scheduled"
+        if language:
+            app.interview_language = language.title()
 
         current_timeline = app.timeline or []
+        if request.user.role == "recruiter" and not app.recruiter_approved_interview:
+            app.recruiter_approved_interview = True
+            app.eligibility = "Eligible (Approved by Recruiter)"
+            if not any(item.get("step") == "Interview Approved by Recruiter" for item in current_timeline):
+                current_timeline.append({
+                    "step": "Interview Approved by Recruiter",
+                    "date": timezone.now().strftime("%B %d, %Y %H:%M"),
+                    "completed": True,
+                })
         found = False
         for t in current_timeline:
             if t.get("step") == "Interview Scheduled":
@@ -710,21 +987,106 @@ class ApproveConditionalInterviewView(APIView):
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        if _is_interview_completed(app) or app.status in ["Interview In Progress", "Interview Declined", "Rejected"]:
+            return Response(
+                {"error": "This application is no longer waiting for an interview decision."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if (app.match_score or 0) <= 50:
+            return Response(
+                {"error": "Candidates with an overall match score of 50% or below are not eligible for an interview."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if app.recruiter_approved_interview:
+            return Response({
+                "message": "Candidate interview is already approved.",
+                "application": CandidateApplicationSerializer(app).data,
+            })
+
         app.recruiter_approved_interview = True
         app.eligibility = "Eligible (Approved by Recruiter)"
+        if not app.scheduled_interview_at:
+            app.status = "Interview Approved"
+        _ensure_application_interview_questions(app)
 
         now_str = timezone.now().strftime("%B %d, %Y %H:%M")
         current_timeline = app.timeline or []
-        current_timeline.append({
-            "step": "Interview Approved by Recruiter",
-            "date": now_str,
-            "completed": True,
-        })
+        if not any(item.get("step") == "Interview Approved by Recruiter" for item in current_timeline):
+            current_timeline.append({
+                "step": "Interview Approved by Recruiter",
+                "date": now_str,
+                "completed": True,
+            })
         app.timeline = current_timeline
-        app.save()
+        app.save(update_fields=[
+            "recruiter_approved_interview",
+            "eligibility",
+            "status",
+            "timeline",
+            "interview_questions",
+            "updated_at",
+        ])
 
         return Response({
             "message": "Candidate interview approved successfully by recruiter.",
+            "application": CandidateApplicationSerializer(app).data,
+        })
+
+
+class DeclineInterviewView(APIView):
+    permission_classes = [IsApprovedRecruiter]
+
+    def post(self, request, pk):
+        try:
+            app = CandidateApplication.objects.get(id=pk)
+        except CandidateApplication.DoesNotExist:
+            return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if _is_interview_completed(app) or app.status in ["Interview In Progress", "Interview Completed", "Rejected"]:
+            return Response(
+                {"error": "An active or completed interview cannot be declined."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if app.recruiter_approved_interview:
+            return Response(
+                {"error": "This interview has already been approved."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if app.status == "Interview Declined":
+            return Response({
+                "message": "Candidate interview is already declined.",
+                "application": CandidateApplicationSerializer(app).data,
+            })
+
+        app.recruiter_approved_interview = False
+        app.scheduled_interview_at = None
+        app.status = "Interview Declined"
+        app.eligibility = "Not Eligible (Interview Declined by Recruiter)"
+
+        now_str = timezone.now().strftime("%B %d, %Y %H:%M")
+        current_timeline = app.timeline or []
+        if not any(item.get("step") == "Interview Declined by Recruiter" for item in current_timeline):
+            current_timeline.append({
+                "step": "Interview Declined by Recruiter",
+                "date": now_str,
+                "completed": True,
+            })
+        app.timeline = current_timeline
+        app.save(update_fields=[
+            "recruiter_approved_interview",
+            "scheduled_interview_at",
+            "status",
+            "eligibility",
+            "timeline",
+            "updated_at",
+        ])
+
+        return Response({
+            "message": "Interview declined by recruiter.",
             "application": CandidateApplicationSerializer(app).data,
         })
 
@@ -742,6 +1104,11 @@ class SubmitInterviewView(APIView):
             return Response(
                 {"detail": "This interview has already been completed and cannot be retaken."},
                 status=status.HTTP_409_CONFLICT,
+            )
+        if not app.recruiter_approved_interview:
+            return Response(
+                {"detail": "This interview is waiting for recruiter approval.", "code": "interview_approval_pending"},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         transcript = request.data.get("transcript", [])
@@ -767,9 +1134,12 @@ class SubmitInterviewView(APIView):
 
         app.status = "Interview Completed"
         app.overall_score = eval_result.get("overall_score", 12)
-        app.skills_match_score = eval_result.get("skills_match_score", 8)
-        app.experience_match_score = eval_result.get("experience_match_score", 10)
-        app.education_match_score = eval_result.get("education_match_score", 40)
+        if app.skills_match_score is None:
+            app.skills_match_score = eval_result.get("skills_match_score", 8)
+        if app.experience_match_score is None:
+            app.experience_match_score = eval_result.get("experience_match_score", 10)
+        if app.education_match_score is None:
+            app.education_match_score = eval_result.get("education_match_score", 40)
         app.recommendation = eval_result.get("recommendation", "Not Recommended")
         app.eligibility = eval_result.get("eligibility", "Not Eligible")
         app.ai_feedback = eval_result.get("ai_feedback", "Interview evaluation completed.")
@@ -856,16 +1226,20 @@ class InterviewAnswerUploadView(APIView):
             },
         )
 
-        # Also append to application.transcript JSONField
+        # Keep legacy upload-only clients represented in the transcript without
+        # duplicating messages already saved by the conversational endpoint.
         current_transcript = application.transcript or []
-        current_transcript.append({
-            "questionId": question_id,
-            "text": transcript,
-            "recordingKey": key,
-            "submittedAt": timezone.now().strftime("%B %d, %Y %H:%M"),
-        })
-        application.transcript = current_transcript
-        application.save()
+        if not any(item.get("id") == question_id for item in current_transcript if isinstance(item, dict)):
+            current_transcript.append({
+                "id": question_id,
+                "questionId": question_id,
+                "sender": "candidate",
+                "text": transcript,
+                "recordingKey": key,
+                "submittedAt": timezone.now().strftime("%B %d, %Y %H:%M"),
+            })
+            application.transcript = current_transcript
+            application.save(update_fields=["transcript", "updated_at"])
         return Response(
             {
                 "id": answer.id,
@@ -966,5 +1340,593 @@ class ApiKeyListCreateView(generics.ListCreateAPIView):
     queryset = ApiKey.objects.all()
     serializer_class = ApiKeySerializer
     permission_classes = [permissions.IsAdminUser]
+
+
+# ==============================================================================
+# RETELL AI + D-ID EXPRESSIVE V4 ECHO INTERVIEW ORCHESTRATION
+# ==============================================================================
+
+def _parse_interview_duration_minutes(raw_duration: str) -> int:
+    import re
+    match = re.search(r"\d+", str(raw_duration or ""))
+    if not match:
+        return 10
+    return min(180, max(1, int(match.group(0))))
+
+
+def _resolve_candidate_application_for_interview(request, app_id: str, require_active: bool = True):
+    """
+    Validate candidate ownership, recruiter approval, and completion locks
+    for live Retell + D-ID Echo interview orchestration.
+    """
+    if not app_id:
+        return None, Response({"detail": "application_id (or interview_id) is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        qs = CandidateApplication.objects.select_related("job", "candidate")
+        if request.user.role == "candidate":
+            app = qs.get(id=app_id, candidate=request.user)
+        else:
+            app = qs.get(id=app_id)
+    except CandidateApplication.DoesNotExist:
+        return None, Response({"detail": "Interview application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if require_active:
+        if _is_interview_completed(app):
+            return None, Response(
+                {
+                    "detail": "This interview has already been completed and cannot be retaken.",
+                    "alreadyCompleted": True,
+                    "status": "Interview Completed",
+                    "overallScore": app.overall_score,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if app.status in ["Interview Declined", "Rejected"]:
+            return None, Response(
+                {"detail": "This interview has been declined and cannot be started."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if (app.match_score or 0) <= 50:
+            return None, Response(
+                {
+                    "detail": "Candidates with an overall match score of 50% or below are not eligible for an interview.",
+                    "code": "score_below_threshold",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not app.recruiter_approved_interview:
+            return None, Response(
+                {
+                    "detail": "This interview is waiting for recruiter approval.",
+                    "code": "interview_approval_pending",
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+    return app, None
+
+
+class StartRetellDidInterviewView(APIView):
+    """
+    POST /api/interviews/start/
+    Creates both the Retell AI Web Call and the D-ID Expressive V4 Echo Session
+    for an approved candidate interview, returning safe browser credentials and
+    the authenticated Django WebSocket bridge token.
+    """
+    permission_classes = [IsCandidate]
+
+    def post(self, request):
+        app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
+        app, error_response = _resolve_candidate_application_for_interview(request, app_id, require_active=True)
+        if error_response:
+            return error_response
+
+        try:
+            retell_data = create_retell_web_call(app)
+        except RetellServiceError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+
+        did_data = None
+        did_fallback_reason = ""
+        try:
+            did_data = create_did_echo_session(app, retell_call_id=retell_data["call_id"])
+        except DIDServiceError as exc:
+            logger.warning("D-ID Echo unavailable; starting Retell voice-only mode: %s", exc)
+            did_fallback_reason = str(exc)
+
+        now = timezone.now()
+        app.retell_call_id = retell_data["call_id"]
+        app.did_session_id = did_data["session_id"] if did_data else ""
+        if not app.interview_started_at:
+            app.interview_started_at = now
+        app.status = "Interview In Progress"
+        app.save(update_fields=[
+            "retell_call_id",
+            "did_session_id",
+            "interview_started_at",
+            "status",
+            "updated_at",
+        ])
+
+        duration_minutes = _parse_interview_duration_minutes(app.job.interview_duration)
+        return Response(
+            {
+                "interviewId": app.id,
+                "applicationId": app.id,
+                "jobTitle": app.job.title,
+                "company": app.job.company,
+                "candidateName": (app.candidate.get_full_name() if app.candidate else "") or app.name,
+                "status": app.status,
+                "durationMinutes": duration_minutes,
+                "totalSeconds": duration_minutes * 60,
+                "retell": retell_data,
+                "did": (
+                    {
+                        "mode": "echo",
+                        "session_id": did_data["session_id"],
+                        "session_url": did_data["session_url"],
+                        "livekit_url": did_data["livekit_url"],
+                        "session_token": did_data["session_token"],
+                        "expires_at": did_data["expires_at"],
+                        "agent_id": did_data["agent_id"],
+                        "presenter_type": did_data["presenter_type"],
+                        "preview_thumbnail": did_data.get("preview_thumbnail"),
+                        "idle_video": did_data.get("idle_video"),
+                    }
+                    if did_data
+                    else {
+                        "mode": "fallback",
+                        "fallback_reason": did_fallback_reason,
+                        "session_id": "",
+                        "session_url": "",
+                        "livekit_url": "",
+                        "session_token": "",
+                        "expires_at": "",
+                        "agent_id": getattr(settings, "DID_AGENT_ID", ""),
+                    }
+                ),
+                "bridge": (
+                    {
+                        "ws_path": f"/ws/interviews/bridge/{did_data['session_id']}/",
+                        "token": did_data["bridge_token"],
+                    }
+                    if did_data
+                    else None
+                ),
+                "transcript_monitor": {
+                    "ws_path": "/ws/interviews/transcript/",
+                    "token": signing.dumps(
+                        {
+                            "application_id": str(app.id),
+                            "candidate_id": app.candidate_id,
+                            "call_id": retell_data["call_id"],
+                        },
+                        salt="jobs.retell_transcript",
+                    ),
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class RetellWebCallCreateView(APIView):
+    """POST /api/interviews/retell-web-call/"""
+    permission_classes = [IsCandidate]
+
+    def post(self, request):
+        app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
+        app, error_response = _resolve_candidate_application_for_interview(request, app_id, require_active=True)
+        if error_response:
+            return error_response
+
+        try:
+            retell_data = create_retell_web_call(app)
+        except RetellServiceError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+
+        app.retell_call_id = retell_data["call_id"]
+        if not app.interview_started_at:
+            app.interview_started_at = timezone.now()
+        app.status = "Interview In Progress"
+        app.save(update_fields=["retell_call_id", "interview_started_at", "status", "updated_at"])
+
+        return Response({"applicationId": app.id, **retell_data}, status=status.HTTP_201_CREATED)
+
+
+class DIDEchoSessionCreateView(APIView):
+    """POST /api/interviews/did-session/"""
+    permission_classes = [IsCandidate]
+
+    def post(self, request):
+        app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
+        app, error_response = _resolve_candidate_application_for_interview(request, app_id, require_active=True)
+        if error_response:
+            return error_response
+
+        retell_call_id = str(request.data.get("retell_call_id") or app.retell_call_id or "").strip()
+        try:
+            did_data = create_did_echo_session(app, retell_call_id=retell_call_id)
+        except DIDServiceError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+
+        app.did_session_id = did_data["session_id"]
+        app.save(update_fields=["did_session_id", "updated_at"])
+
+        return Response(
+            {
+                "applicationId": app.id,
+                "session_id": did_data["session_id"],
+                "session_url": did_data["session_url"],
+                "livekit_url": did_data["livekit_url"],
+                "session_token": did_data["session_token"],
+                "expires_at": did_data["expires_at"],
+                "agent_id": did_data["agent_id"],
+                "presenter_type": did_data["presenter_type"],
+                "bridge": {
+                    "ws_path": f"/ws/interviews/bridge/{did_data['session_id']}/",
+                    "token": did_data["bridge_token"],
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SaveInterviewAnswerView(APIView):
+    """POST /api/interviews/save-answer/"""
+    permission_classes = [IsCandidate]
+
+    def post(self, request):
+        app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
+        app, error_response = _resolve_candidate_application_for_interview(request, app_id, require_active=True)
+        if error_response:
+            return error_response
+
+        transcript = request.data.get("transcript")
+        if isinstance(transcript, list):
+            app.transcript = transcript
+            app.save(update_fields=["transcript", "updated_at"])
+
+        question_id = str(request.data.get("question_id") or "").strip()
+        answer_text = str(request.data.get("answer_text") or request.data.get("text") or "").strip()
+        sender = str(request.data.get("sender") or "candidate").strip()
+
+        if question_id and answer_text:
+            InterviewAnswer.objects.update_or_create(
+                application=app,
+                question_id=question_id,
+                defaults={
+                    "transcript": answer_text,
+                    "upload_status": InterviewAnswer.UploadStatus.PENDING,
+                },
+            )
+            if not isinstance(transcript, list):
+                existing = list(app.transcript or [])
+                if not any(isinstance(item, dict) and item.get("id") == question_id for item in existing):
+                    existing.append({
+                        "id": question_id,
+                        "sender": "ai" if sender == "ai" else "candidate",
+                        "text": answer_text,
+                        "timestamp": timezone.localtime().strftime("%I:%M %p"),
+                        "isQuestion": sender == "ai",
+                    })
+                    app.transcript = existing
+                    app.save(update_fields=["transcript", "updated_at"])
+
+        return Response(
+            {
+                "applicationId": app.id,
+                "savedCount": len(app.transcript or []),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class EndRetellDidInterviewView(APIView):
+    """
+    POST /api/interviews/end/
+    Stops the Retell call, closes D-ID Echo sessions, retrieves the finalized
+    Retell transcript and recording URL, evaluates performance with Gemini AI,
+    and permanently marks the interview completed.
+    """
+    permission_classes = [IsCandidate]
+
+    def post(self, request):
+        app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
+        app, error_response = _resolve_candidate_application_for_interview(request, app_id, require_active=False)
+        if error_response:
+            return error_response
+
+        if _is_interview_completed(app):
+            return Response({
+                "message": "Interview already completed.",
+                "alreadyCompleted": True,
+                "application": CandidateApplicationSerializer(app).data,
+            })
+
+        if not app.recruiter_approved_interview:
+            return Response(
+                {"detail": "This interview is waiting for recruiter approval.", "code": "interview_approval_pending"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        call_id = str(request.data.get("retell_call_id") or app.retell_call_id or "").strip()
+        if call_id:
+            stop_retell_call(call_id)
+
+        close_did_echo_sessions_for_application(app)
+
+        frontend_transcript = request.data.get("transcript")
+        final_transcript = (
+            frontend_transcript
+            if isinstance(frontend_transcript, list) and len(frontend_transcript) > 0
+            else list(app.transcript or [])
+        )
+
+        # Retrieve authoritative finalized transcript & recording reference from Retell
+        retell_call_data = {}
+        if call_id:
+            for attempt in range(3):
+                try:
+                    retell_call_data = get_retell_call(call_id)
+                    retell_turns = normalize_retell_transcript(retell_call_data, app.id)
+                    if retell_turns and len(retell_turns) >= len(final_transcript):
+                        final_transcript = retell_turns
+                        break
+                    if retell_call_data.get("call_status") == "ended" and retell_turns:
+                        final_transcript = retell_turns
+                        break
+                except RetellServiceError as exc:
+                    logger.warning("Retell get-call %s attempt %d failed: %s", call_id, attempt + 1, exc)
+                if attempt < 2:
+                    time.sleep(1.0)
+
+        recording_url = str(retell_call_data.get("recording_url") or "").strip()
+        if recording_url:
+            app.retell_recording_url = recording_url
+
+        # Save each candidate turn in InterviewAnswer for relational queries
+        for idx, item in enumerate(final_transcript):
+            if not isinstance(item, dict):
+                continue
+            if item.get("sender") == "candidate" and (item.get("text") or "").strip():
+                q_id = str(item.get("id") or f"{app.id}-turn-{idx + 1}")[:150]
+                InterviewAnswer.objects.update_or_create(
+                    application=app,
+                    question_id=q_id,
+                    defaults={"transcript": item.get("text", "").strip()},
+                )
+
+        job_data = {
+            "title": app.job.title,
+            "company": app.job.company,
+            "department": app.job.department,
+            "description": app.job.description,
+            "technical_skills": app.job.technical_skills or [],
+            "required_qualifications": app.job.required_qualifications or [],
+        }
+        candidate_data = {
+            "name": app.name,
+            "education_match_score": app.education_match_score,
+            "match_score": app.match_score,
+        }
+
+        eval_result = evaluate_interview_answers(job_data, candidate_data, final_transcript)
+
+        app.status = "Interview Completed"
+        app.interview_ended_at = timezone.now()
+        app.overall_score = eval_result.get("overall_score", 12)
+        if app.skills_match_score is None:
+            app.skills_match_score = eval_result.get("skills_match_score", 8)
+        if app.experience_match_score is None:
+            app.experience_match_score = eval_result.get("experience_match_score", 10)
+        if app.education_match_score is None:
+            app.education_match_score = eval_result.get("education_match_score", 40)
+        app.recommendation = eval_result.get("recommendation", "Not Recommended")
+        app.eligibility = eval_result.get("eligibility", "Not Eligible")
+        app.ai_feedback = eval_result.get("ai_feedback", "Interview evaluation completed.")
+        app.transcript = final_transcript
+
+        screenshots = request.data.get("screenshots")
+        if isinstance(screenshots, list) and screenshots:
+            app.screenshots = screenshots
+
+        current_timeline = app.timeline or []
+        now_str = timezone.now().strftime("%B %d, %Y %H:%M")
+        if not any(t.get("step") == "Interview Completed" for t in current_timeline):
+            current_timeline.append({
+                "step": "Interview Completed",
+                "date": now_str,
+                "completed": True,
+            })
+            app.timeline = current_timeline
+
+        app.save()
+
+        return Response({
+            "message": "Interview ended and evaluated successfully by Gemini AI.",
+            "application": CandidateApplicationSerializer(app).data,
+            "evaluation": eval_result,
+            "retellRecordingUrl": app.retell_recording_url,
+        })
+
+
+class InterviewStatusView(APIView):
+    """GET /api/interviews/<interview_id>/status/"""
+    permission_classes = [IsCandidateOrApprovedRecruiter]
+
+    def get(self, request, interview_id):
+        app, error_response = _resolve_candidate_application_for_interview(
+            request, str(interview_id).strip(), require_active=False
+        )
+        if error_response:
+            return error_response
+
+        live_transcript = None
+        retell_call_status = ""
+        if request.query_params.get("live") in ("1", "true") and app.retell_call_id and not _is_interview_completed(app):
+            try:
+                retell_call_data = get_retell_call(app.retell_call_id)
+                retell_call_status = str(retell_call_data.get("call_status") or "")
+                live_transcript = normalize_retell_transcript(retell_call_data, app.id)
+            except RetellServiceError as exc:
+                logger.debug("Live Retell transcript poll failed for %s: %s", app.retell_call_id, exc)
+
+        latest_echo = (
+            DIDEchoSession.objects.filter(candidate_application=app)
+            .order_by("-created_at")
+            .first()
+        )
+        return Response({
+            "interviewId": app.id,
+            "applicationId": app.id,
+            "candidateId": app.candidate_id,
+            "jobId": app.job_id,
+            "status": app.status,
+            "alreadyCompleted": _is_interview_completed(app),
+            "recruiterApprovedInterview": app.recruiter_approved_interview,
+            "retellCallId": app.retell_call_id,
+            "retellCallStatus": retell_call_status,
+            "didSessionId": app.did_session_id,
+            "didSessionStatus": latest_echo.status if latest_echo else "",
+            "retellRecordingUrl": app.retell_recording_url,
+            "interviewStartedAt": app.interview_started_at,
+            "interviewEndedAt": app.interview_ended_at,
+            "overallScore": app.overall_score,
+            "recommendation": app.recommendation,
+            "eligibility": app.eligibility,
+            "aiFeedback": app.ai_feedback,
+            "transcript": live_transcript if live_transcript else (app.transcript or []),
+            "liveTranscript": live_transcript or [],
+        })
+
+
+class CountryListView(APIView):
+    """Read-only search endpoint for countries (supports name, ISO2/ISO3, and common aliases)."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "locations"
+
+    def get(self, request):
+        q = (request.query_params.get("q") or "").strip()
+        raw_limit = request.query_params.get("limit", "10")
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "limit must be a valid integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1 or limit > 50:
+            return Response(
+                {"detail": "limit must be between 1 and 50."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        queryset = Country.objects.all()
+        if q:
+            queryset = queryset.filter(
+                Q(name__icontains=q)
+                | Q(iso2__icontains=q)
+                | Q(iso3__icontains=q)
+                | Q(aliases__icontains=q)
+            ).annotate(
+                match_rank=Case(
+                    When(iso2__iexact=q, then=0),
+                    When(name__istartswith=q, then=1),
+                    When(aliases__icontains=q, then=2),
+                    default=3,
+                    output_field=IntegerField(),
+                )
+            ).order_by("match_rank", "name")
+        else:
+            queryset = queryset.order_by("name")
+
+        countries = queryset[:limit]
+        serializer = CountrySerializer(countries, many=True)
+        resp = Response({"results": serializer.data, "count": len(serializer.data)})
+        resp["Cache-Control"] = "public, max-age=86400"
+        return resp
+
+
+class CountryCityListView(APIView):
+    """Read-only paginated endpoint for cities belonging to a specific country."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "locations"
+
+    def get(self, request, country_id: str):
+        try:
+            parsed_country_id = int(country_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "Invalid country ID."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        country = Country.objects.filter(pk=parsed_country_id).first()
+        if not country:
+            return Response(
+                {"detail": "Country not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        q = (request.query_params.get("q") or "").strip()
+        raw_page = request.query_params.get("page", "1")
+        raw_limit = request.query_params.get("limit", "50")
+
+        try:
+            page = int(raw_page)
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "page and limit must be valid integers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if page < 1:
+            return Response(
+                {"detail": "page must be at least 1."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1 or limit > 100:
+            return Response(
+                {"detail": "limit must be between 1 and 100."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        queryset = City.objects.filter(country=country)
+        if q:
+            queryset = queryset.filter(name__icontains=q).annotate(
+                match_rank=Case(
+                    When(name__istartswith=q, then=0),
+                    default=1,
+                    output_field=IntegerField(),
+                )
+            ).order_by("match_rank", "name", "id")
+        else:
+            queryset = queryset.order_by("name", "id")
+
+        total = queryset.count()
+        offset = (page - 1) * limit
+        cities = list(queryset[offset : offset + limit])
+        has_more = (offset + len(cities)) < total
+
+        serializer = CitySerializer(cities, many=True)
+        resp = Response(
+            {
+                "country": CountrySerializer(country).data,
+                "results": serializer.data,
+                "page": page,
+                "limit": limit,
+                "total": total,
+                "hasMore": has_more,
+            }
+        )
+        resp["Cache-Control"] = "public, max-age=86400"
+        return resp
+
 
 

@@ -148,7 +148,7 @@ export default function CandidateJobsPage() {
           </div>
           <div>
             <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-900 dark:text-white leading-tight">
-              AIDIGITECH
+              SMARTHIRE
             </h2>
             <p className="text-[9px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-none">
               <span>🏢 Organization Portal</span>

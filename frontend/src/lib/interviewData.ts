@@ -1,50 +1,108 @@
 export interface JobOpening {
   id: string;
   company: string;
-  companyLogoBg: string;
+  companyLogoBg?: string;
   title: string;
   location: string;
-  department: string;
+  department?: string;
   employmentType: "Full Time" | "Part Time" | string;
   workMode: "Remote" | "On Site" | "Hybrid" | string;
   experience: string;
-  postedDate: string;
-  expiryStatus: "Active" | "Expiring soon" | string;
-  expiryDate: string;
-  interviewDuration: string;
-  idType: string;
-  description: string;
-  responsibilities: string[];
-  requiredQualifications: string[];
-  technicalSkills: string[];
-  preferredQualifications: string[];
-  benefits: string[];
+  postedDate?: string;
+  expiryStatus?: "Active" | "Expiring soon" | string;
+  expiryDate?: string;
+  interviewDuration?: string;
+  idType?: string;
+  description?: string;
+  responsibilities?: string[];
+  requiredQualifications?: string[];
+  technicalSkills?: string[];
+  interviewQuestions?: string[];
+  preferredQualifications?: string[];
+  benefits?: string[];
 }
 
 export interface CandidateApplication {
   id: string;
   name: string;
   email: string;
-  phone: string;
-  location: string;
-  appliedJobId: string;
-  appliedJobTitle: string;
-  company: string;
-  experience: string;
-  careerLevel: string;
-  appliedDate: string;
-  resumeFileName: string;
-  matchScore: number; // e.g. 75
-  recommendation: "Recommended" | "Not Recommended" | "Under Review";
-  status: "Application Submitted" | "Interview Scheduled" | "Interview Completed" | "Under Review";
-  overallScore: number; // e.g. 60 or 0
-  skillsMatched: string[];
-  skillsMissing: string[];
-  educationAnalysis: string;
-  skillAnalysisText: string;
-  timeline: { step: string; date: string; completed: boolean }[];
-  screenshots: { id: string; timestamp: string; label: string }[];
-  transcript: { speaker: "AI Interviewer" | "Candidate"; time: string; text: string }[];
+  phone?: string;
+  location?: string;
+  countryId?: number | null;
+  cityId?: number | null;
+  countryName?: string;
+  cityName?: string;
+  appliedJobId?: string;
+  appliedJobTitle?: string;
+  company?: string;
+  jobLocation?: string;
+  jobDescription?: string;
+  jobTechnicalSkills?: string[];
+  jobWorkMode?: string;
+  jobDepartment?: string;
+  jobExperience?: string;
+  experience?: string;
+  experienceTitle?: string;
+  experienceDesc?: string;
+  education?: string;
+  educationInstitute?: string;
+  careerLevel?: string;
+  appliedDate?: string;
+  resumeFileName?: string;
+  resumeDownloadUrl?: string;
+  matchScore?: number;
+  skillsMatchScore?: number;
+  experienceMatchScore?: number;
+  educationMatchScore?: number;
+  recommendation?: string;
+  eligibility?: string;
+  status?: string;
+  overallScore?: number;
+  recruiterApprovedInterview?: boolean;
+  canScheduleInterview?: boolean;
+  scheduledInterviewAt?: string | null;
+  interviewStartedAt?: string | null;
+  interviewEndedAt?: string | null;
+  retellCallId?: string;
+  didSessionId?: string;
+  retellRecordingUrl?: string;
+  skillsMatched?: string[];
+  skillsMissing?: string[];
+  parsedData?: Record<string, unknown> | null;
+  educationAnalysis?: string;
+  skillAnalysisText?: string;
+  aiFeedback?: string;
+  timeline?: { step: string; date: string; completed: boolean }[];
+  screenshots?: {
+    id?: string | number;
+    timestamp?: string;
+    label?: string;
+    image?: string;
+    imageUrl?: string;
+  }[];
+  transcript?: {
+    sender?: string;
+    speaker?: string;
+    time?: string;
+    text?: string;
+  }[];
+  voluntaryDisclosure?: {
+    ageBand?: string | null;
+    disability?: string | null;
+    ethnicityGroup?: string | null;
+    sex?: string | null;
+  } | null;
+}
+
+export interface CandidateProfile {
+  id: string | number;
+  name: string;
+  email: string;
+  phone?: string | null;
+  location?: string | null;
+  resume?: string | null;
+  parsedData?: Record<string, unknown> | null;
+  created_at?: string;
 }
 
 export const initialJobs: JobOpening[] = [
@@ -85,7 +143,7 @@ export const initialJobs: JobOpening[] = [
   {
     id: "job-2",
     company: "BRDigitech",
-    companyLogoBg: "bg-indigo-600",
+    companyLogoBg: "bg-[#0B6E6E]",
     title: "Frontend Developer",
     location: "Bahrain, Manama",
     department: "Engineering",
@@ -119,7 +177,7 @@ export const initialJobs: JobOpening[] = [
   {
     id: "job-3",
     company: "DEVSINK",
-    companyLogoBg: "bg-purple-600",
+    companyLogoBg: "bg-[#1A3350]",
     title: "Django Backend & Machine Learning Engineer",
     location: "Remote (Pakistan Preferred)",
     department: "AI & Powered Web Solutions",

@@ -3,6 +3,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authenticatedFetch } from "@/lib/auth";
 
+type ApplicationResumeProfile = {
+  skills?: string[];
+  languages?: string[];
+  experience?: { title?: string; summary?: string; level?: string };
+  education?: { degree?: string; institute?: string };
+  work_experience?: Array<{ title?: string; company?: string; dates?: string; description?: string; details?: string }>;
+  education_history?: Array<{ degree?: string; institute?: string; dates?: string; details?: string }>;
+  projects?: Array<{ name?: string; description?: string; skills?: string[] }>;
+  certifications?: string[];
+  match?: {
+    method?: string;
+    formula?: string;
+    skills_matched?: string[];
+    skills_missing?: string[];
+  };
+};
+
 type ApplicationItem = {
   id: string;
   name: string;
@@ -13,6 +30,14 @@ type ApplicationItem = {
   status: string;
   match_score: number;
   overall_score: number;
+  skills_match_score: number;
+  experience_match_score: number;
+  education_match_score: number;
+  skills_matched: string[];
+  skills_missing: string[];
+  parsed_data: ApplicationResumeProfile;
+  interview_questions: string[];
+  scheduled_interview_at: string | null;
   recommendation: string;
   applied_date: string;
 };
@@ -105,7 +130,7 @@ export default function AdminApplicationsPage() {
           Candidate Applications
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-          Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">AiDigitech</span>
+          Organisation: <span className="font-semibold text-slate-700 dark:text-slate-300">SmartHire</span>
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Review and manage all candidate applications
@@ -392,7 +417,7 @@ export default function AdminApplicationsPage() {
                             Under Review
                           </span>
                         ) : app.status?.toLowerCase().includes("completed") ? (
-                          <span className="inline-block px-3 py-1 rounded-full text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900">
+                          <span className="inline-block px-3 py-1 rounded-full text-xs font-medium text-[#095858] bg-[#CCE9E7] border border-[#4FB3AD]/40 dark:bg-[#0B6E6E]/25 dark:text-[#4FB3AD] dark:border-[#0E8A85]/40">
                             Interview Completed
                           </span>
                         ) : (
@@ -536,15 +561,85 @@ export default function AdminApplicationsPage() {
                     {selectedApp.status}
                   </p>
                 </div>
+                {selectedApp.scheduled_interview_at && (
+                  <div className="col-span-2">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Interview Schedule</span>
+                    <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                      {new Date(selectedApp.scheduled_interview_at).toLocaleString()}
+                    </p>
+                  </div>
+                )}
               </div>
+
+              <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Match Score Breakdown</span>
+                <div className="grid grid-cols-3 gap-3 mt-2 text-xs">
+                  <p className="text-slate-700 dark:text-slate-200">Skills <strong>{selectedApp.skills_match_score}%</strong></p>
+                  <p className="text-slate-700 dark:text-slate-200">Experience <strong>{selectedApp.experience_match_score}%</strong></p>
+                  <p className="text-slate-700 dark:text-slate-200">Education <strong>{selectedApp.education_match_score}%</strong></p>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                  {selectedApp.parsed_data?.match?.formula || "Overall score uses 40% skills, 35% experience, and 25% education."}
+                  {selectedApp.parsed_data?.match?.method ? ` Scoring method: ${selectedApp.parsed_data.match.method}.` : ""}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Matched skills: {selectedApp.skills_matched?.join(", ") || "None"}.
+                  {" "}Missing skills: {selectedApp.skills_missing?.join(", ") || "None"}.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 space-y-3">
+                <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Resume Profile</span>
+                <div className="text-xs text-slate-700 dark:text-slate-200 space-y-1">
+                  <p><strong>Experience:</strong> {selectedApp.parsed_data?.experience?.title || "Not specified"}{selectedApp.parsed_data?.experience?.summary ? ` — ${selectedApp.parsed_data.experience.summary}` : ""}</p>
+                  <p><strong>Education:</strong> {selectedApp.parsed_data?.education?.degree || "Not specified"}{selectedApp.parsed_data?.education?.institute ? ` — ${selectedApp.parsed_data.education.institute}` : ""}</p>
+                  <p><strong>Languages:</strong> {selectedApp.parsed_data?.languages?.join(", ") || "Not specified"}</p>
+                  <p><strong>Skills:</strong> {selectedApp.parsed_data?.skills?.join(", ") || "Not specified"}</p>
+                </div>
+                {selectedApp.parsed_data?.work_experience?.length ? (
+                  <div className="space-y-2">
+                    {selectedApp.parsed_data.work_experience.map((item, index) => (
+                      <p key={`work-${index}`} className="text-xs text-slate-600 dark:text-slate-300">
+                        {[item.title, item.company, item.dates, item.description || item.details].filter(Boolean).join(" · ")}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+                {selectedApp.parsed_data?.education_history?.length ? (
+                  <div className="space-y-1">
+                    {selectedApp.parsed_data.education_history.map((item, index) => (
+                      <p key={`education-${index}`} className="text-xs text-slate-600 dark:text-slate-300">
+                        {[item.degree, item.institute, item.dates, item.details].filter(Boolean).join(" · ")}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+                {selectedApp.parsed_data?.projects?.length ? (
+                  <div className="space-y-1">
+                    {selectedApp.parsed_data.projects.map((item, index) => (
+                      <p key={`project-${index}`} className="text-xs text-slate-600 dark:text-slate-300">
+                        <strong>{item.name || "Project"}</strong>{item.description ? ` — ${item.description}` : ""}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedApp.interview_questions?.length > 0 && (
+                <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Generated Interview Questions</span>
+                  <ol className="list-decimal pl-5 mt-2 space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                    {selectedApp.interview_questions.map((question, index) => (
+                      <li key={`question-${index}`}>{question}</li>
+                    ))}
+                  </ol>
+                </div>
+              )}
 
               <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">AI Recommendation</span>
                 <p className="text-xs text-slate-700 dark:text-slate-200 mt-1 font-semibold">
                   {selectedApp.recommendation}
-                </p>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Candidate demonstrates high alignment with required domain competencies, professional experience, and technical JD qualifications.
                 </p>
               </div>
             </div>

@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { loginWithProvider } from "@/lib/socialLogin";
 import { setAuthData } from "@/lib/auth";
+import SmartHireLogo from "@/components/SmartHireLogo";
 
 type PortalType = "recruiter" | "candidate" | "admin";
 
@@ -103,13 +104,8 @@ export default function LoginPage() {
           <section className="w-full lg:w-[48%] flex flex-col justify-between overflow-hidden pr-0 lg:pr-4">
             <div>
               {/* Badge Row */}
-              <div className="flex items-center gap-2 mb-6 sm:mb-8">
-                <div className="w-8 h-8 rounded-xl bg-[#ea580c] flex items-center justify-center text-white shadow-sm">
-                  {/* Asterisk / Spark Logo */}
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12 2L13.5 8.5L20 7L15.5 12L20 17L13.5 15.5L12 22L10.5 15.5L4 17L8.5 12L4 7L10.5 8.5L12 2Z" />
-                  </svg>
-                </div>
+              <div className="flex items-center gap-2.5 mb-6 sm:mb-8">
+                <SmartHireLogo size="md" theme="light" />
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#ecfdf5] text-[#10b981] border border-[#a7f3d0]">
                   v3.0
                 </span>
@@ -144,15 +140,15 @@ export default function LoginPage() {
               {/* Diagonal Fan of Translucent Colorful Glass Slats */}
               <div className="relative flex items-end justify-center w-full h-full pb-2">
                 {[
-                  { color: "from-pink-500/80 to-purple-600/70", h: "h-28", rot: "-rotate-[28deg]", w: "w-10", l: "left-[8%]" },
-                  { color: "from-fuchsia-500/80 to-pink-500/70", h: "h-32", rot: "-rotate-[22deg]", w: "w-10", l: "left-[16%]" },
-                  { color: "from-rose-400/80 to-fuchsia-500/70", h: "h-36", rot: "-rotate-[16deg]", w: "w-10", l: "left-[24%]" },
-                  { color: "from-amber-400/80 to-rose-400/70", h: "h-40", rot: "-rotate-[10deg]", w: "w-10", l: "left-[32%]" },
-                  { color: "from-yellow-300/80 to-amber-400/70", h: "h-44", rot: "-rotate-[4deg]", w: "w-10", l: "left-[40%]" },
-                  { color: "from-emerald-400/80 to-teal-400/70", h: "h-48", rot: "rotate-[2deg]", w: "w-10", l: "left-[48%]" },
-                  { color: "from-teal-400/80 to-cyan-400/70", h: "h-52", rot: "rotate-[8deg]", w: "w-10", l: "left-[56%]" },
-                  { color: "from-sky-400/80 to-blue-500/70", h: "h-56", rot: "rotate-[14deg]", w: "w-10", l: "left-[64%]" },
-                  { color: "from-blue-500/80 to-indigo-600/70", h: "h-60", rot: "rotate-[20deg]", w: "w-10", l: "left-[72%]" },
+                  { color: "from-[#0B1726]/85 to-[#1A3350]/75", h: "h-28", rot: "-rotate-[28deg]", w: "w-10", l: "left-[8%]" },
+                  { color: "from-[#1A3350]/85 to-[#0F1F33]/75", h: "h-32", rot: "-rotate-[22deg]", w: "w-10", l: "left-[16%]" },
+                  { color: "from-[#E4572E]/80 to-[#F59E0B]/70", h: "h-36", rot: "-rotate-[16deg]", w: "w-10", l: "left-[24%]" },
+                  { color: "from-[#F59E0B]/80 to-[#FBBF24]/70", h: "h-40", rot: "-rotate-[10deg]", w: "w-10", l: "left-[32%]" },
+                  { color: "from-[#FBBF24]/80 to-[#F59E0B]/70", h: "h-44", rot: "-rotate-[4deg]", w: "w-10", l: "left-[40%]" },
+                  { color: "from-[#4FB3AD]/80 to-[#0E8A85]/75", h: "h-48", rot: "rotate-[2deg]", w: "w-10", l: "left-[48%]" },
+                  { color: "from-[#0E8A85]/80 to-[#0B6E6E]/75", h: "h-52", rot: "rotate-[8deg]", w: "w-10", l: "left-[56%]" },
+                  { color: "from-[#0B6E6E]/85 to-[#095858]/80", h: "h-56", rot: "rotate-[14deg]", w: "w-10", l: "left-[64%]" },
+                  { color: "from-[#0F1F33]/85 to-[#0B6E6E]/80", h: "h-60", rot: "rotate-[20deg]", w: "w-10", l: "left-[72%]" },
                 ].map((s, idx) => (
                   <div
                     key={idx}
@@ -206,7 +202,7 @@ export default function LoginPage() {
                     }}
                     className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-all duration-150 ${
                       portal === "admin"
-                        ? "bg-[#4338ca] text-white shadow-sm"
+                        ? "bg-[#0B6E6E] text-white shadow-sm"
                         : "text-slate-500 hover:text-slate-900"
                     }`}
                   >

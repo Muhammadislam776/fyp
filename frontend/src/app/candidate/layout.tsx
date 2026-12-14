@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AuthGuard from "@/components/AuthGuard";
+import SmartHireLogo from "@/components/SmartHireLogo";
 import { getStoredUser, logoutUser, type AuthUser } from "@/lib/auth";
 
 export default function CandidateLayout({
@@ -140,16 +141,18 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
           onMouseLeave={() => {
             if (!isPinned) setIsHovered(false);
           }}
-          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#e8ecf2] bg-white transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1A3350] bg-[#0B1726] text-[#E8EEF5] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
             isExpanded ? "w-64" : "w-16"
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         >
           {/* Brand Header */}
-          <div className={`h-16 flex items-center border-b border-[#f0f3f7] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
+          <div className={`h-16 flex items-center border-b border-[#1A3350] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <Link href="/candidate" className="flex items-center gap-2">
-              <span className="text-[32px] font-black tracking-tight font-sans leading-none text-[#0284c7]">
-                bRd
-              </span>
+              <SmartHireLogo
+                variant={isExpanded ? "full" : "icon"}
+                theme="dark"
+                size="sm"
+              />
             </Link>
 
             {/* Toggle Circle: Shows when expanded (either pinned OR hovered).
@@ -371,7 +374,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
                   className="flex items-center gap-2 focus:outline-hidden cursor-pointer"
                 >
                   <div className="relative">
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#8b5cf6] via-[#a855f7] to-[#c084fc] flex items-center justify-center text-white shadow-xs">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0F1F33] to-[#0B6E6E] flex items-center justify-center text-white shadow-xs">
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                         <circle cx="12" cy="7" r="4" />
@@ -428,7 +431,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
 
           {/* Footer matching screenshot: © 2026, Powered by BRDIGITECH */}
           <footer className="px-5 sm:px-8 py-5 text-left text-xs text-slate-400 mt-auto">
-            © 2026, Powered by <span className="font-semibold text-slate-600">BRDIGITECH</span>
+            © 2026, Powered by <span className="font-semibold text-slate-600">SMARTHIRE</span>
           </footer>
         </div>
       </div>

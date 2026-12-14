@@ -85,7 +85,7 @@ export default function RecruiterPendingPage() {
             type="button"
             onClick={() => void checkStatus()}
             disabled={checking}
-            className="w-full rounded-xl bg-[#4338ca] py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#3730a3] transition disabled:opacity-60"
+            className="w-full rounded-lg bg-[#0B6E6E] py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#095858] transition disabled:opacity-60"
           >
             {checking ? "Checking approval status..." : "Refresh Approval Status"}
           </button>

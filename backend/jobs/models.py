@@ -28,6 +28,54 @@ def _normalize(s: str) -> str:
     return _norm_rx.sub(" ", (s or "").lower()).strip()
 
 
+class Country(models.Model):
+    """Master list of countries for structured candidate location selection."""
+
+    name = models.CharField(max_length=150, db_index=True)
+    iso2 = models.CharField(max_length=2, unique=True, db_index=True)
+    iso3 = models.CharField(max_length=3, blank=True, default="")
+    phone_code = models.CharField(max_length=32, blank=True, default="")
+    aliases = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        db_table = "countries"
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.iso2})"
+
+
+class City(models.Model):
+    """Master list of cities linked to a Country."""
+
+    name = models.CharField(max_length=150, db_index=True)
+    country = models.ForeignKey(
+        Country,
+        on_delete=models.CASCADE,
+        related_name="cities",
+        db_index=True,
+    )
+    state = models.CharField(max_length=150, blank=True, default="")
+    latitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+
+    class Meta:
+        db_table = "cities"
+        ordering = ["name"]
+        indexes = [
+            models.Index(fields=["country", "name"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["country", "name", "state"],
+                name="uniq_city_country_name_state",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.name}, {self.country.name}"
+
+
 def result_image_path(instance, filename):
     return f"interview_results/{instance.result.interview_id}/{filename}"
 
@@ -628,11 +676,26 @@ class Interview(OrgScoped):
 class DIDEchoSession(OrgScoped):
     """Private server-side credentials for a single D-ID Echo session."""
 
-    interview = models.ForeignKey(Interview, on_delete=models.CASCADE, related_name="did_echo_sessions")
+    interview = models.ForeignKey(
+        Interview,
+        on_delete=models.CASCADE,
+        related_name="did_echo_sessions",
+        null=True,
+        blank=True,
+    )
+    candidate_application = models.ForeignKey(
+        "jobs.CandidateApplication",
+        on_delete=models.CASCADE,
+        related_name="did_echo_sessions",
+        null=True,
+        blank=True,
+    )
+    retell_call_id = models.CharField(max_length=128, blank=True, default="")
     session_id = models.CharField(max_length=128, unique=True, db_index=True)
     session_url = models.URLField(max_length=1000)
     encrypted_echo_token = models.TextField()
     bridge_token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    status = models.CharField(max_length=32, default="created")
     expires_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -844,6 +907,7 @@ class JobOpening(models.Model):
     responsibilities = models.JSONField(default=list, blank=True)
     required_qualifications = models.JSONField(default=list, blank=True)
     technical_skills = models.JSONField(default=list, blank=True)
+    interview_questions = models.JSONField(default=list, blank=True)
     preferred_qualifications = models.JSONField(default=list, blank=True)
     benefits = models.JSONField(default=list, blank=True)
     created_by = models.ForeignKey(
@@ -882,10 +946,24 @@ class CandidateApplication(models.Model):
     email = models.EmailField()
     phone = models.CharField(max_length=50, blank=True)
     location = models.CharField(max_length=150, blank=True)
+    country = models.ForeignKey(
+        Country,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="applications",
+    )
+    city = models.ForeignKey(
+        City,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="applications",
+    )
     experience = models.CharField(max_length=100, blank=True)
     experience_title = models.CharField(max_length=255, blank=True, default="")
     experience_desc = models.TextField(blank=True, default="")
-    education = models.CharField(max_length=255, blank=True, default="Bachelor of Science")
+    education = models.CharField(max_length=255, blank=True, default="")
     education_institute = models.CharField(max_length=255, blank=True, default="")
     career_level = models.CharField(max_length=100, default="Entry Level")
     interview_language = models.CharField(max_length=50, default="English")
@@ -894,19 +972,26 @@ class CandidateApplication(models.Model):
     resume_file = models.FileField(upload_to="resumes/", null=True, blank=True)
     resume_r2_key = models.CharField(max_length=500, blank=True, default="")
     resume_r2_url = models.CharField(max_length=1000, blank=True, default="")
-    match_score = models.IntegerField(default=75)
-    skills_match_score = models.IntegerField(default=80)
-    experience_match_score = models.IntegerField(default=60)
-    education_match_score = models.IntegerField(default=100)
-    recommendation = models.CharField(max_length=50, default="Under Review")
-    eligibility = models.CharField(max_length=50, default="Eligible")
+    match_score = models.IntegerField(default=0)
+    skills_match_score = models.IntegerField(default=0)
+    experience_match_score = models.IntegerField(default=0)
+    education_match_score = models.IntegerField(default=0)
+    recommendation = models.CharField(max_length=50, default="Not Recommended")
+    eligibility = models.CharField(max_length=50, default="Not Eligible")
     status = models.CharField(max_length=50, default="Application Submitted")
     overall_score = models.IntegerField(default=0)
     scheduled_interview_at = models.DateTimeField(null=True, blank=True)
+    interview_started_at = models.DateTimeField(null=True, blank=True)
+    interview_ended_at = models.DateTimeField(null=True, blank=True)
+    retell_call_id = models.CharField(max_length=128, blank=True, default="", db_index=True)
+    did_session_id = models.CharField(max_length=128, blank=True, default="")
+    retell_recording_url = models.CharField(max_length=1000, blank=True, default="")
     recruiter_approved_interview = models.BooleanField(default=False)
     ai_feedback = models.TextField(blank=True, default="")
     skills_matched = models.JSONField(default=list, blank=True)
     skills_missing = models.JSONField(default=list, blank=True)
+    parsed_data = models.JSONField(default=dict, blank=True)
+    interview_questions = models.JSONField(default=list, blank=True)
     education_analysis = models.TextField(blank=True)
     skill_analysis_text = models.TextField(blank=True)
     timeline = models.JSONField(default=list, blank=True)
@@ -958,20 +1043,18 @@ class CandidateApplication(models.Model):
     @property
     def can_schedule_interview(self) -> bool:
         """
-        Enforces user requirements:
-        - <= 60: Not Recommended -> False (no interview)
-        - 61-70: Conditional -> Only True if recruiter has explicitly approved
-        - 71-80: Recommended -> True
-        - 81-100: Highly Recommended -> True
+        Candidates may schedule only if overall match_score > 50 and a recruiter approves the interview.
         """
-        if self.status in ["Interview Completed", "Rejected"]:
+        if (self.match_score or 0) <= 50:
             return False
-        score = self.match_score or 0
-        if score <= 60:
+        if self.status in [
+            "Interview Completed",
+            "Interview In Progress",
+            "Interview Declined",
+            "Rejected",
+        ]:
             return False
-        if 61 <= score <= 70:
-            return bool(self.recruiter_approved_interview)
-        return True
+        return bool(self.recruiter_approved_interview)
 
 
 class InterviewAnswer(models.Model):
