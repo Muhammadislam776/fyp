@@ -157,17 +157,29 @@ html:not(.dark) .bg-white {
 
 html:not(.dark) .text-slate-900,
 html:not(.dark) .text-slate-800 {
-  color: var(--support) !important;
+  color: #142E2C !important;
 }
 
 html:not(.dark) .text-slate-700,
 html:not(.dark) .text-slate-600 {
-  color: var(--text-secondary) !important;
+  color: #234E4B !important;
 }
 
 html:not(.dark) .text-slate-500,
 html:not(.dark) .text-slate-400 {
-  color: var(--text-muted) !important;
+  color: #3E6B68 !important;
+}
+
+html:not(.dark) aside .text-slate-700,
+html:not(.dark) aside .text-slate-600,
+html:not(.dark) aside .text-slate-500,
+html:not(.dark) aside .text-slate-400 {
+  color: rgba(243, 236, 233, 0.88) !important;
+}
+
+html:not(.dark) aside .text-slate-900,
+html:not(.dark) aside .text-slate-800 {
+  color: #FFFFFF !important;
 }
 
 html:not(.dark) .border-slate-100,
@@ -281,7 +293,33 @@ html:not(.dark) .hover\:bg-blue-700:hover {
 }
 
 .dark .dark\:text-slate-400 {
-  color: #A8B6C8 !important;
+  color: #CBD5E1 !important;
+}
+
+.dark .text-slate-900,
+.dark .text-slate-800,
+.dark .text-slate-700,
+.dark .text-\[\#234E4B\] {
+  color: #F1F5F9 !important;
+}
+
+.dark .text-slate-600,
+.dark .text-slate-500,
+.dark .text-slate-400,
+.dark .text-\[\#3E6B68\],
+.dark .text-\[\#5A827F\] {
+  color: #CBD5E1 !important;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  color: #F1F5F9;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #94A3B8;
 }
 
 .dark tr:hover {
