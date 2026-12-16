@@ -106,12 +106,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           onMouseLeave={() => {
             if (!isPinned) setIsHovered(false);
           }}
-          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1A3350] bg-[#0B1726] text-[#E8EEF5] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1B3D3B] bg-[#234E4B] text-[#F3ECE9] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
             isExpanded ? "w-64" : "w-16"
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         >
           {/* Brand Header */}
-          <div className={`h-16 flex items-center border-b border-[#1A3350] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
+          <div className={`h-16 flex items-center border-b border-[#1B3D3B] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <Link href="/admin" className="flex items-center gap-2">
               <SmartHireLogo
                 variant={isExpanded ? "full" : "icon"}

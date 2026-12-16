@@ -91,7 +91,7 @@ export default function ApplicationDetailPage() {
   useEffect(() => {
     // Check initial dark mode from DOM or candidate_theme_mode
     const checkTheme = () => {
-      const mode = localStorage.getItem("candidate_theme_mode") || "system";
+      const mode = localStorage.getItem("candidate_theme_mode") || "light";
       if (mode === "dark") {
         setIsDark(true);
       } else if (mode === "light") {

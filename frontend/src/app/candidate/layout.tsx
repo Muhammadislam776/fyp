@@ -33,8 +33,8 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
   const [candidatesMenuOpen, setCandidatesMenuOpen] = useState(true);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
-  // Theme state: "light" | "dark" | "system"
-  const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("system");
+  // Theme state: "light" | "dark" | "system" (default light mode)
+  const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">("light");
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [appliedDark, setAppliedDark] = useState(false);
 
@@ -141,12 +141,12 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
           onMouseLeave={() => {
             if (!isPinned) setIsHovered(false);
           }}
-          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1A3350] bg-[#0B1726] text-[#E8EEF5] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
+          className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#1B3D3B] bg-[#234E4B] text-[#F3ECE9] transition-all duration-300 ease-in-out lg:static lg:translate-x-0 ${
             isExpanded ? "w-64" : "w-16"
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         >
           {/* Brand Header */}
-          <div className={`h-16 flex items-center border-b border-[#1A3350] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
+          <div className={`h-16 flex items-center border-b border-[#1B3D3B] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <Link href="/candidate" className="flex items-center gap-2">
               <SmartHireLogo
                 variant={isExpanded ? "full" : "icon"}
@@ -251,7 +251,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
         <div className="flex-1 flex flex-col min-w-0">
           {/* Top Navbar Header */}
           <header className="px-5 sm:px-8 pt-4 pb-2">
-            <div className="bg-white rounded-2xl shadow-[0_2px_10px_rgba(0,0,0,0.03)] border border-[#eef2f6] px-5 py-3 flex items-center justify-between">
+            <div className="bg-white dark:bg-[#111C2E] rounded-2xl shadow-[0_2px_10px_rgba(0,0,0,0.03)] border border-[#eef2f6] dark:border-[#22324A] px-5 py-3 flex items-center justify-between transition-colors duration-200">
               {/* Left Controls: Sidebar toggle & Theme Mode Dropdown */}
               <div className="flex items-center gap-3">
                 <button
@@ -303,7 +303,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
 
                   {/* Dropdown Menu (Exact match of screenshot: Light, Dark, System) */}
                   {themeMenuOpen && (
-                    <div className="absolute left-0 mt-2 w-40 rounded-2xl bg-white shadow-xl border border-slate-100 p-1.5 z-50 animate-in fade-in slide-in-from-top-2">
+                    <div className="absolute left-0 mt-2 w-40 rounded-2xl bg-white dark:bg-[#111C2E] shadow-xl border border-slate-100 dark:border-[#22324A] p-1.5 z-50 animate-in fade-in slide-in-from-top-2">
                       {/* Light Option */}
                       <button
                         type="button"
@@ -387,7 +387,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
 
                 {/* Dropdown Menu */}
                 {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white shadow-xl border border-slate-100 py-2 z-50 animate-in fade-in slide-in-from-top-2">
+                  <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-[#111C2E] shadow-xl border border-slate-100 dark:border-[#22324A] py-2 z-50 animate-in fade-in slide-in-from-top-2">
                     <div className="px-4 py-2 border-b border-slate-100">
                       <p className="text-xs font-bold text-slate-800">
                         {displayName}

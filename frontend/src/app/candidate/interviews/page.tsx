@@ -63,27 +63,29 @@ export default function InterviewsPage() {
       </div>
 
       {/* Hero Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B1726] via-[#0F1F33] to-[#0B6E6E] p-8 text-white shadow-md">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#234E4B] via-[#1B3D3B] to-[#2D5E5A] p-8 text-[#F3ECE9] shadow-md">
+        <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-[#EC6745]/20 blur-3xl" />
         <div className="relative z-10 max-w-lg">
-          <span className="inline-block rounded-full bg-white/20 backdrop-blur-xs px-3 py-1 text-xs font-semibold text-white tracking-wide mb-3">
+          <span className="inline-block rounded-full bg-white/15 backdrop-blur-xs px-3 py-1 text-xs font-semibold text-[#F3ECE9] tracking-wide mb-3">
             Next interview · tomorrow 10:30 AM
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
-            {scheduledInterview.appliedJobTitle} at {scheduledInterview.company}
+            {scheduledInterview.appliedJobTitle} at{" "}
+            <span className="text-[#EC6745]">{scheduledInterview.company}</span>
           </h2>
-          <p className="mt-2 text-xs text-[#E8EEF5]/90 leading-relaxed font-normal">
+          <p className="mt-2 text-xs text-[#F3ECE9]/90 leading-relaxed font-normal">
             AI video interview, 25 minutes. Find a quiet spot, check your lighting, and take a breath. You are ready.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href={`/candidate/interviews/${scheduledInterview.id}`}
-              className="rounded-lg bg-white px-5 py-2.5 text-xs font-semibold text-[#0B6E6E] shadow-sm hover:bg-[#E6F4F3] transition"
+              className="rounded-lg bg-[#EC6745] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#D95636] transition duration-200"
             >
               Join interview room
             </Link>
             <Link
               href={`/candidate/interviews/${scheduledInterview.id}?test=1`}
-              className="rounded-lg border border-white/40 bg-white/10 backdrop-blur-xs px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/20 transition"
+              className="rounded-lg border border-[#F3ECE9]/40 bg-white/10 backdrop-blur-xs px-5 py-2.5 text-xs font-semibold text-[#F3ECE9] hover:bg-white/20 transition duration-200"
             >
               Test camera and mic
             </Link>

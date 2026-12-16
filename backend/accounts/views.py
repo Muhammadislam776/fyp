@@ -1,13 +1,21 @@
 from urllib.parse import urlencode, urlparse
 from django.conf import settings
 from django.contrib.auth import logout
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.http import HttpResponseRedirect
 from django.http.request import validate_host
 from django.middleware.csrf import get_token
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from rest_framework import generics, status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -32,8 +40,62 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = [AllowAny]
 
 
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _get_client_ip(request) -> str:
+    xff = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "unknown")
+
+
 class LoginView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        ip = _get_client_ip(request)
+        fail_key = f"login_fail:ip:{ip}"
+        lock_key = f"login_lock:ip:{ip}"
+
+        if cache.get(lock_key):
+            return Response(
+                {
+                    "detail": "Too many failed login attempts. Please try again in 15 minutes.",
+                    "code": "login_locked",
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        try:
+            response = super().post(request, *args, **kwargs)
+        except AuthenticationFailed:
+            attempts = (cache.get(fail_key) or 0) + 1
+            cache.set(fail_key, attempts, timeout=LOGIN_LOCKOUT_SECONDS)
+            if attempts >= LOGIN_MAX_ATTEMPTS:
+                cache.set(lock_key, True, timeout=LOGIN_LOCKOUT_SECONDS)
+                return Response(
+                    {
+                        "detail": "Maximum 5 wrong login attempts reached. Blocked for 15 minutes.",
+                        "code": "login_locked",
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+            remaining = LOGIN_MAX_ATTEMPTS - attempts
+            return Response(
+                {
+                    "detail": f"Invalid email or password. {remaining} attempt(s) remaining before 15-minute block.",
+                    "code": "invalid_credentials",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        if response.status_code == status.HTTP_200_OK:
+            cache.delete(fail_key)
+            cache.delete(lock_key)
+
+        return response
 
 
 class LogoutView(APIView):
@@ -307,4 +369,199 @@ class ProfilePictureUploadView(APIView):
             }, status=status.HTTP_200_OK)
         except Exception as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _get_reset_frontend_url() -> str:
+    configured = getattr(settings, "FRONTEND_URL", "http://localhost:3000").rstrip("/")
+    if "localhost" not in configured and "127.0.0.1" not in configured:
+        return configured
+    import socket
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.connect(("8.8.8.8", 80))
+        lan_ip = sock.getsockname()[0]
+        sock.close()
+        if lan_ip and not lan_ip.startswith("127."):
+            return f"http://{lan_ip}:3000"
+    except Exception:
+        pass
+    return configured
+
+
+class ForgotPasswordView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        if not email:
+            return Response(
+                {"detail": "Email address is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if not user:
+            return Response(
+                {
+                    "detail": "This email is not registered. Please sign up or register first before resetting your password.",
+                    "code": "email_not_registered",
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        frontend_url = _get_reset_frontend_url()
+        reset_link = f"{frontend_url}/reset-password?uid={uid}&token={token}"
+        display_name = user.full_name or user.email
+
+        subject = "SmartHire — Reset Your Password"
+        text_message = (
+            f"Hi {display_name},\n\n"
+            f"We received a request to reset your SmartHire account password.\n"
+            f"Reset Password: {reset_link}\n\n"
+            f"If you did not request this, you can safely ignore this email.\n"
+            f"— SmartHire Team"
+        )
+        html_message = f"""
+<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background-color:#F3ECE9;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#234E4B;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F3ECE9;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#FAF6F4;border:1px solid #DDD0CB;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#234E4B;padding:24px 28px;text-align:left;">
+              <div style="font-size:20px;font-weight:800;letter-spacing:-0.3px;color:#F3ECE9;">
+                Smart<span style="color:#EC6745;">Hire</span>
+              </div>
+              <div style="font-size:12px;color:#F3ECE9;opacity:0.8;margin-top:4px;">
+                Account Security &amp; Password Recovery
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px;">
+              <h2 style="margin:0 0 12px 0;font-size:20px;font-weight:700;color:#234E4B;">
+                Reset Your Password
+              </h2>
+              <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#3E6B68;">
+                Hi <strong style="color:#234E4B;">{display_name}</strong>,
+              </p>
+              <p style="margin:0 0 24px 0;font-size:14px;line-height:1.6;color:#3E6B68;">
+                We received a request to reset the password for your SmartHire account. Tap the button below to choose a new password and regain access.
+              </p>
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 24px auto;">
+                <tr>
+                  <td align="center" style="border-radius:10px;background-color:#EC6745;">
+                    <a href="{reset_link}" target="_blank" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">
+                      Reset Password
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#5A827F;">
+                If you did not request a password reset, you can safely ignore this email. This link will expire automatically for your security.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#EAE0DC;padding:14px 28px;text-align:center;font-size:11px;color:#3E6B68;">
+              &copy; SmartHire &middot; Intelligent Recruitment Platform
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+"""
+
+        try:
+            send_mail(
+                subject=subject,
+                message=text_message,
+                from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@smarthire.local"),
+                recipient_list=[user.email],
+                html_message=html_message,
+                fail_silently=False,
+            )
+        except Exception as exc:
+            return Response(
+                {"detail": f"Unable to send reset email: {exc}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        return Response(
+            {
+                "detail": "Password reset email sent! Open your inbox and tap the 'Reset Password' button.",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResetPasswordConfirmView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        uid = str(request.data.get("uid") or "").strip()
+        token = str(request.data.get("token") or "").strip()
+        new_password = str(request.data.get("new_password") or "")
+        confirm_password = str(request.data.get("confirm_password") or "")
+
+        if not uid or not token:
+            return Response(
+                {"detail": "Invalid or missing password reset link parameters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not new_password or len(new_password) < 8:
+            return Response(
+                {"detail": "Password must be at least 8 characters long."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if new_password != confirm_password:
+            return Response(
+                {"detail": "Passwords do not match."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id, is_active=True)
+        except Exception:
+            return Response(
+                {"detail": "Invalid password reset link."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not default_token_generator.check_token(user, token):
+            return Response(
+                {"detail": "This password reset link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            validate_password(new_password, user)
+        except DjangoValidationError as exc:
+            return Response(
+                {"detail": " ".join(exc.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+
+        ip = _get_client_ip(request)
+        for host_ip in {ip, "127.0.0.1", "localhost", "unknown"}:
+            cache.delete(f"login_fail:ip:{host_ip}")
+            cache.delete(f"login_lock:ip:{host_ip}")
+
+        return Response(
+            {"detail": "Password has been reset successfully. You can now sign in."},
+            status=status.HTTP_200_OK,
+        )
 

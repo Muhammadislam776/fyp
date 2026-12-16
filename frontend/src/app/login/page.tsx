@@ -13,7 +13,7 @@ const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function LoginPage() {
-  const [portal, setPortal] = useState<PortalType>("recruiter");
+  const [portal] = useState<PortalType>("recruiter");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [keepSignedIn, setKeepSignedIn] = useState(true);
@@ -167,50 +167,6 @@ export default function LoginPage() {
           <section className="w-full lg:w-[52%] flex flex-col justify-center px-2 sm:px-6 lg:px-8 py-2">
             <div className="w-full max-w-[390px] mx-auto">
 
-              {/* Segmented Role Selector: Hr Portal / Job Seeker */}
-              <div className="mb-5 flex items-center">
-                <div className="bg-[#f3f4f6] p-1 rounded-full inline-flex border border-slate-200/60 shadow-inner">
-                  <button
-                    type="button"
-                    onClick={() => setPortal("recruiter")}
-                    className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-all duration-150 ${
-                      portal === "recruiter"
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    Hr Portal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortal("candidate");
-                    }}
-                    className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-all duration-150 ${
-                      portal === "candidate"
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    Job Seeker
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortal("admin");
-                      setEmail("admin@example.com");
-                    }}
-                    className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-all duration-150 ${
-                      portal === "admin"
-                        ? "bg-[#0B6E6E] text-white shadow-sm"
-                        : "text-slate-500 hover:text-slate-900"
-                    }`}
-                  >
-                    Admin
-                  </button>
-                </div>
-              </div>
-
               {/* Header Title & Subtitle */}
               <div className="mb-5">
                 <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -254,7 +210,7 @@ export default function LoginPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
-                    placeholder={portal === "recruiter" ? "hr@company.com" : "candidate@example.com"}
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -270,12 +226,12 @@ export default function LoginPage() {
                     >
                       PASSWORD
                     </label>
-                    <a
-                      href="#"
-                      className="text-[11px] text-slate-400 hover:text-slate-700 transition"
+                    <Link
+                      href="/forgot-password"
+                      className="text-[11px] font-semibold text-[#234E4B] hover:text-[#EC6745] hover:underline transition"
                     >
-                      Forget password
-                    </a>
+                      Forgot password?
+                    </Link>
                   </div>
                   <input
                     id="password"
@@ -305,7 +261,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#111827] hover:bg-black active:scale-[0.99] text-white py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition duration-150 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full bg-[#EC6745] hover:bg-[#D95636] active:scale-[0.99] text-white py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {loading ? "Signing in..." : "Sign In →"}
                 </button>

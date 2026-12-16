@@ -113,8 +113,8 @@ function StatCard({
           ? "border-[#0B6E6E] text-white"
           : "bg-white border-[#E2E8F0] dark:border-[#22324A] dark:bg-[#111C2E]"
       }`}
-      style={{
-        background: featured ? "linear-gradient(135deg, #0F1F33, #0B6E6E)" : undefined,
+        style={{
+        background: featured ? "linear-gradient(135deg, #234E4B, #1B3D3B)" : undefined,
         borderTop: featured ? undefined : `4px solid ${accentColor}`,
         transform: hov ? "translateY(-4px)" : "translateY(0)",
         boxShadow: hov
@@ -741,14 +741,14 @@ export default function RecruiterDashboard() {
   });
   const [isHovered, setIsHovered] = useState(false);
 
-  // Theme state (light / dark / system — matching Candidate Portal)
+  // Theme state (light / dark / system — default light mode)
   const [themeMode, setThemeMode] = useState<"light" | "dark" | "system">(() => {
-    if (typeof window === "undefined") return "system";
+    if (typeof window === "undefined") return "light";
     try {
       const stored = window.localStorage.getItem("recruiter_theme_mode") as "light" | "dark" | "system" | null;
       if (stored && ["light", "dark", "system"].includes(stored)) return stored;
     } catch {}
-    return "system";
+    return "light";
   });
   const [appliedDark, setAppliedDark] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -801,6 +801,7 @@ export default function RecruiterDashboard() {
   }
 
   const isExpanded = isPinned || isHovered;
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Live Metrics
   // Jobs state
@@ -1335,6 +1336,13 @@ export default function RecruiterDashboard() {
   return (
     <AuthGuard requiredRole="recruiter">
       <div className="min-h-screen bg-[#f3f4f8] dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex font-sans antialiased selection:bg-[#0d6efd] selection:text-white">
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs lg:hidden"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
+
         {/* ── Left Sidebar Navigation (Matching Executive bRd Theme with Pin/Collapse) ── */}
         <aside
           onMouseEnter={() => {
@@ -1344,11 +1352,13 @@ export default function RecruiterDashboard() {
             if (!isPinned) setIsHovered(false);
           }}
           className={`${
-            isExpanded ? "w-64" : "w-16"
-          } bg-[#0B1726] text-[#E8EEF5] border-r border-[#1A3350] flex flex-col shrink-0 sticky top-0 h-screen z-30 shadow-xs transition-all duration-300 ease-in-out`}
+            isExpanded || mobileSidebarOpen ? "w-64" : "w-16"
+          } fixed inset-y-0 left-0 z-50 lg:sticky lg:top-0 bg-[#234E4B] text-[#F3ECE9] border-r border-[#1B3D3B] flex flex-col shrink-0 h-screen shadow-xs transition-all duration-300 ease-in-out ${
+            mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          }`}
         >
           {/* Logo & Brand Header */}
-          <div className={`h-16 flex items-center border-b border-[#1A3350] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
+          <div className={`h-16 flex items-center border-b border-[#1B3D3B] ${isExpanded ? "px-5 justify-between" : "px-3 justify-center"}`}>
             <div className="flex items-center gap-3">
               <SmartHireLogo
                 variant={isExpanded ? "full" : "icon"}
@@ -1364,7 +1374,7 @@ export default function RecruiterDashboard() {
                 type="button"
                 onClick={togglePin}
                 title={isPinned ? "Unpin sidebar (auto-collapse)" : "Pin sidebar"}
-                className="hidden lg:flex items-center justify-center w-7 h-7 text-[#A8B6C8] hover:text-white rounded-full hover:bg-[#1A3350] transition cursor-pointer"
+                className="hidden lg:flex items-center justify-center w-7 h-7 text-[#F3ECE9]/70 hover:text-white rounded-full hover:bg-[#1B3D3B] transition cursor-pointer"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="8" />
@@ -1377,7 +1387,7 @@ export default function RecruiterDashboard() {
           {/* Navigation Links */}
           <div className="p-3 flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden">
             {isExpanded && (
-              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#8496AC]">
+              <div className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-[#F3ECE9]/60">
                 Recruiter Workspace
               </div>
             )}
@@ -1390,8 +1400,8 @@ export default function RecruiterDashboard() {
                 isExpanded ? "gap-3 px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "dashboard"
-                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
-                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
+                  ? "bg-[#F3ECE9]/15 text-white border-l-[3px] border-[#EC6745] [&_svg]:text-[#EC6745]"
+                  : "text-[#F3ECE9]/85 hover:bg-[#1B3D3B] hover:text-white"
               }`}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0">
@@ -1411,8 +1421,8 @@ export default function RecruiterDashboard() {
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "jobs"
-                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
-                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
+                  ? "bg-[#F3ECE9]/15 text-white border-l-[3px] border-[#EC6745] [&_svg]:text-[#EC6745]"
+                  : "text-[#F3ECE9]/85 hover:bg-[#1B3D3B] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1432,8 +1442,8 @@ export default function RecruiterDashboard() {
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "candidates"
-                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
-                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
+                  ? "bg-[#F3ECE9]/15 text-white border-l-[3px] border-[#EC6745] [&_svg]:text-[#EC6745]"
+                  : "text-[#F3ECE9]/85 hover:bg-[#1B3D3B] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1454,8 +1464,8 @@ export default function RecruiterDashboard() {
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
               } ${
                 activeTab === "applications"
-                  ? "bg-[#0E8A85]/20 text-white border-l-[3px] border-[#F59E0B] [&_svg]:text-[#4FB3AD]"
-                  : "text-[#E8EEF5]/80 hover:bg-[#1A3350] hover:text-white"
+                  ? "bg-[#F3ECE9]/15 text-white border-l-[3px] border-[#EC6745] [&_svg]:text-[#EC6745]"
+                  : "text-[#F3ECE9]/85 hover:bg-[#1B3D3B] hover:text-white"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -1518,8 +1528,21 @@ export default function RecruiterDashboard() {
         {/* ── Main Viewport Content ── */}
         <div className="flex-1 flex flex-col min-w-0">
           {/* Top Navbar */}
-          <header className="h-16 bg-white dark:bg-slate-800 border-b border-[#e8ecf2] dark:border-slate-700 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-20 shadow-xs">
-            <div className="flex items-center gap-3">
+          <header className="h-16 bg-white dark:bg-slate-800 border-b border-[#e8ecf2] dark:border-slate-700 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-20 shadow-xs">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              {/* Mobile Sidebar Drawer Toggle */}
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen((prev) => !prev)}
+                aria-label="Open navigation menu"
+                className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <line x1="3" y1="12" x2="21" y2="12" />
+                  <line x1="3" y1="18" x2="21" y2="18" />
+                </svg>
+              </button>
               {/* Theme Switcher Dropdown (Left side, matching Candidate & Admin panels) */}
               <div ref={themeMenuRef} className="relative">
                 <button

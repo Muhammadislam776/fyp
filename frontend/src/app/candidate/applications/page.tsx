@@ -200,7 +200,8 @@ export default function MyApplicationsPage() {
         </div>
 
         {/* Table */}
-        <div className="divide-y divide-slate-100 dark:divide-slate-800/50">
+        <div className="overflow-x-auto">
+        <div className="min-w-[640px] divide-y divide-slate-100 dark:divide-slate-800/50">
           <div className="grid grid-cols-12 pb-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
             <div className="col-span-4">Role</div>
             <div className="col-span-2">Applied</div>
@@ -277,6 +278,7 @@ export default function MyApplicationsPage() {
               );
             })
           )}
+        </div>
         </div>
       </div>
     </div>
