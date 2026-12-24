@@ -37,21 +37,34 @@ interface LocationPickerProps {
 const DEFAULT_API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+function resolveApiBase(explicit?: string): string {
+  if (explicit) return explicit;
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1" && DEFAULT_API_BASE.includes("localhost")) {
+      return `${window.location.protocol}//${host}:8000`;
+    }
+  }
+  return DEFAULT_API_BASE;
+}
+
 export default function LocationPicker({
   value,
   onChange,
   error,
   disabled = false,
   placeholder = "Your Location *",
-  apiBaseUrl = DEFAULT_API_BASE,
+  apiBaseUrl,
   fetchImpl = fetch,
 }: LocationPickerProps) {
+  const effectiveApiBase = resolveApiBase(apiBaseUrl);
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const countryInputRef = useRef<HTMLInputElement>(null);
   const cityInputRef = useRef<HTMLInputElement>(null);
   const countryAbortRef = useRef<AbortController | null>(null);
   const cityAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
 
   const [isOpen, setIsOpen] = useState(false);
   const [countryQuery, setCountryQuery] = useState(value ? value.formatted : "");
@@ -59,6 +72,8 @@ export default function LocationPicker({
   const [countriesLoading, setCountriesLoading] = useState(false);
   const [countriesError, setCountriesError] = useState("");
   const [activeCountryIdx, setActiveCountryIdx] = useState(-1);
+  const [previewCities, setPreviewCities] = useState<CityOption[]>([]);
+  const [previewCountry, setPreviewCountry] = useState<CountryOption | null>(null);
 
   const [selectedCountry, setSelectedCountry] = useState<CountryOption | null>(
     value
@@ -118,8 +133,31 @@ export default function LocationPicker({
     return () => {
       countryAbortRef.current?.abort();
       cityAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
     };
   }, []);
+
+  const fetchPreviewCities = useCallback(
+    async (country: CountryOption) => {
+      previewAbortRef.current?.abort();
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      try {
+        const res = await fetchImpl(
+          `${effectiveApiBase}/api/locations/countries/${country.id}/cities/?page=1&limit=12`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const incoming: CityOption[] = Array.isArray(data.results) ? data.results : [];
+        setPreviewCountry(country);
+        setPreviewCities(incoming);
+      } catch {
+        // Ignore abort/preview errors
+      }
+    },
+    [effectiveApiBase, fetchImpl]
+  );
 
   const fetchCountries = useCallback(
     async (query: string) => {
@@ -134,7 +172,7 @@ export default function LocationPicker({
         const params = new URLSearchParams({ limit: "10" });
         if (query.trim()) params.set("q", query.trim());
         const res = await fetchImpl(
-          `${apiBaseUrl}/api/locations/countries/?${params.toString()}`,
+          `${effectiveApiBase}/api/locations/countries/?${params.toString()}`,
           { signal: controller.signal }
         );
         if (!res.ok) {
@@ -166,7 +204,7 @@ export default function LocationPicker({
           for (const cand of candidates) {
             const cParams = new URLSearchParams({ q: cand.countryPart, limit: "5" });
             const cRes = await fetchImpl(
-              `${apiBaseUrl}/api/locations/countries/?${cParams.toString()}`,
+              `${effectiveApiBase}/api/locations/countries/?${cParams.toString()}`,
               { signal: controller.signal }
             );
             if (!cRes.ok) continue;
@@ -185,6 +223,8 @@ export default function LocationPicker({
               setCityPage(1);
               setCitiesHasMore(false);
               setCountries([]);
+              setPreviewCities([]);
+              setPreviewCountry(null);
               return;
             }
           }
@@ -192,19 +232,27 @@ export default function LocationPicker({
 
         setCountries(list);
         setActiveCountryIdx(-1);
+        if (trimmed && list.length > 0) {
+          void fetchPreviewCities(list[0]);
+        } else {
+          setPreviewCities([]);
+          setPreviewCountry(null);
+        }
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === "AbortError") return;
         setCountriesError(
           err instanceof Error ? err.message : "Could not load countries."
         );
         setCountries([]);
+        setPreviewCities([]);
+        setPreviewCountry(null);
       } finally {
         if (countryAbortRef.current === controller) {
           setCountriesLoading(false);
         }
       }
     },
-    [apiBaseUrl, fetchImpl]
+    [effectiveApiBase, fetchImpl, fetchPreviewCities]
   );
 
   const fetchCities = useCallback(
@@ -228,7 +276,7 @@ export default function LocationPicker({
         if (query.trim()) params.set("q", query.trim());
 
         const res = await fetchImpl(
-          `${apiBaseUrl}/api/locations/countries/${countryId}/cities/?${params.toString()}`,
+          `${effectiveApiBase}/api/locations/countries/${countryId}/cities/?${params.toString()}`,
           { signal: controller.signal }
         );
         if (!res.ok) {
@@ -256,7 +304,7 @@ export default function LocationPicker({
         }
       }
     },
-    [apiBaseUrl, fetchImpl]
+    [effectiveApiBase, fetchImpl]
   );
 
   // Debounced country search (250ms) when dropdown is open & no country locked
@@ -279,26 +327,32 @@ export default function LocationPicker({
 
   const handleSelectCountry = (country: CountryOption) => {
     setSelectedCountry(country);
-    setCountryQuery(country.name);
+    setCountryQuery(`${country.name}, `);
     setCityQuery("");
     setCities([]);
+    setPreviewCities([]);
+    setPreviewCountry(null);
     setCityPage(1);
     setCitiesHasMore(false);
     setActiveCityIdx(-1);
-    // Clear partial selection until a city is also chosen
+    // Keep partial selection until a city is also chosen
     onChange(null);
     setTimeout(() => cityInputRef.current?.focus(), 0);
   };
 
-  const handleSelectCity = (city: CityOption) => {
-    if (!selectedCountry) return;
-    const formatted = `${city.name}, ${selectedCountry.name}`;
+  const handleSelectCity = (city: CityOption, countryOverride?: CountryOption) => {
+    const targetCountry = countryOverride || selectedCountry;
+    if (!targetCountry) return;
+    const formatted = `${city.name}, ${targetCountry.name}`;
+    setSelectedCountry(targetCountry);
     setCountryQuery(formatted);
+    setPreviewCities([]);
+    setPreviewCountry(null);
     setIsOpen(false);
     onChange({
-      countryId: selectedCountry.id,
-      countryName: selectedCountry.name,
-      countryIso2: selectedCountry.iso2,
+      countryId: targetCountry.id,
+      countryName: targetCountry.name,
+      countryIso2: targetCountry.iso2,
       cityId: city.id,
       cityName: city.name,
       formatted,
@@ -512,30 +566,62 @@ export default function LocationPicker({
               )}
 
               {!countriesLoading && !countriesError && countries.length > 0 && (
-                <ul role="listbox" className="max-h-56 overflow-y-auto py-1">
-                  {countries.map((country, idx) => (
-                    <li
-                      key={country.id}
-                      id={`${listboxId}-country-${idx}`}
-                      role="option"
-                      aria-selected={idx === activeCountryIdx}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSelectCountry(country);
-                      }}
-                      className={`px-3.5 py-2.5 text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-colors ${
-                        idx === activeCountryIdx
-                          ? "bg-sky-500/20 text-sky-600 dark:text-sky-300"
-                          : "text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1e293b]"
-                      }`}
-                    >
-                      <span className="truncate">{country.name}</span>
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-400 shrink-0">
-                        {country.iso2}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="max-h-72 overflow-y-auto divide-y divide-[#DDD0CB] dark:divide-[#22324A]">
+                  <ul role="listbox" className="py-1">
+                    {countries.map((country, idx) => (
+                      <li
+                        key={country.id}
+                        id={`${listboxId}-country-${idx}`}
+                        role="option"
+                        aria-selected={idx === activeCountryIdx}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectCountry(country);
+                        }}
+                        className={`px-3.5 py-2.5 text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-colors ${
+                          idx === activeCountryIdx
+                            ? "bg-[#234E4B]/10 text-[#234E4B] dark:bg-[#0E8A85]/25 dark:text-white font-semibold"
+                            : "text-[#234E4B] dark:text-slate-200 hover:bg-[#F3ECE9] dark:hover:bg-[#1A273D]"
+                        }`}
+                      >
+                        <span className="truncate font-medium">{country.name}</span>
+                        <span className="ml-2 flex items-center gap-1.5 shrink-0">
+                          <span className="px-1.5 py-0.5 rounded bg-[#EAE0DC] dark:bg-slate-800 text-[10px] font-semibold text-[#234E4B] dark:text-slate-300">
+                            {country.iso2}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {previewCountry && previewCities.length > 0 && (
+                    <div className="bg-[#FAF6F4] dark:bg-[#0F1F33]/60 py-1.5">
+                      <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5A827F] dark:text-slate-400">
+                        Cities in {previewCountry.name}
+                      </div>
+                      {previewCities.map((city) => (
+                        <button
+                          key={`preview-${city.id}`}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectCity(city, previewCountry);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-xs sm:text-sm flex items-center justify-between gap-2 text-[#234E4B] dark:text-slate-200 hover:bg-[#EAE0DC]/70 dark:hover:bg-[#1A273D] transition-colors cursor-pointer"
+                        >
+                          <span className="truncate font-medium">
+                            {city.name}, <span className="text-[#5A827F] dark:text-slate-400 font-normal">{previewCountry.name}</span>
+                          </span>
+                          {city.state && (
+                            <span className="text-[10px] text-[#5A827F] dark:text-slate-400 truncate max-w-[40%]">
+                              {city.state}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           ) : (

@@ -13,7 +13,6 @@ const blockedStatuses = new Set([
 ]);
 
 export function canCandidateScheduleInterview(application: InterviewEligibilityInput): boolean {
-  if (typeof application.matchScore === "number" && application.matchScore <= 50) return false;
   if (blockedStatuses.has(application.status || "")) return false;
   if (!application.recruiterApprovedInterview) return false;
   if (typeof application.canScheduleInterview === "boolean") {

@@ -842,13 +842,13 @@ class ScheduleInterviewView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if request.user.role != "candidate":
+        if request.user.role not in {"candidate", "recruiter", "admin"}:
             return Response(
-                {"error": "Only the candidate can schedule or start their approved interview."},
+                {"error": "You do not have permission to schedule this interview."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if not app.can_schedule_interview:
+        if request.user.role == "candidate" and not app.can_schedule_interview:
             return Response(
                 {
                     "error": "Interview scheduling is available after the recruiter approves your interview.",
@@ -899,13 +899,13 @@ class ScheduleInterviewView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if request.user.role != "candidate":
+        if request.user.role not in {"candidate", "recruiter", "admin"}:
             return Response(
-                {"error": "Only the candidate can schedule or start their approved interview."},
+                {"error": "You do not have permission to schedule this interview."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if not app.can_schedule_interview:
+        if request.user.role == "candidate" and not app.can_schedule_interview:
             return Response(
                 {
                     "error": "Interview scheduling is available after the recruiter approves your interview.",
@@ -927,14 +927,21 @@ class ScheduleInterviewView(APIView):
             )
         parsed_dt = None
         if scheduled_date_raw:
-            for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-                try:
-                    parsed_dt = timezone.datetime.strptime(str(scheduled_date_raw).strip(), fmt)
-                    if timezone.is_naive(parsed_dt):
-                        parsed_dt = timezone.make_aware(parsed_dt)
-                    break
-                except Exception:
-                    continue
+            raw_str = str(scheduled_date_raw).strip()
+            try:
+                iso_dt = timezone.datetime.fromisoformat(raw_str.replace("Z", "+00:00"))
+                parsed_dt = timezone.make_aware(iso_dt) if timezone.is_naive(iso_dt) else iso_dt
+            except Exception:
+                parsed_dt = None
+            if parsed_dt is None:
+                for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                    try:
+                        parsed_dt = timezone.datetime.strptime(raw_str, fmt)
+                        if timezone.is_naive(parsed_dt):
+                            parsed_dt = timezone.make_aware(parsed_dt)
+                        break
+                    except Exception:
+                        continue
 
         if parsed_dt:
             app.scheduled_interview_at = parsed_dt

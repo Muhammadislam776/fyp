@@ -399,6 +399,7 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
     aiFeedback = serializers.CharField(source="ai_feedback", required=False, allow_blank=True)
     recruiterApprovedInterview = serializers.BooleanField(source="recruiter_approved_interview", required=False)
     canScheduleInterview = serializers.BooleanField(source="can_schedule_interview", read_only=True)
+    accountEmail = serializers.CharField(source="candidate.email", read_only=True)
     questionnaire = ApplicationQuestionnaireSerializer(read_only=True)
     voluntaryDisclosure = VoluntaryDisclosureSerializer(source="voluntary_disclosure", read_only=True)
 
@@ -422,6 +423,7 @@ class CandidateApplicationSerializer(serializers.ModelSerializer):
             "id",
             "name",
             "email",
+            "accountEmail",
             "phone",
             "location",
             "countryId",

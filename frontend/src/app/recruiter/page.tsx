@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CandidateProfile, JobOpening, CandidateApplication } from "@/lib/interviewData";
 import AuthGuard from "@/components/AuthGuard";
 import SmartHireLogo from "@/components/SmartHireLogo";
+import ApplicationReviewWorkspace from "@/components/ApplicationReviewWorkspace";
 import { authenticatedFetch, clearAuthData } from "@/lib/auth";
 
 function toLocalDateTimeValue(date: Date) {
@@ -934,20 +935,21 @@ export default function RecruiterDashboard() {
         }
       }
 
-      // Include unique candidates from submitted CandidateApplications so the Candidates tab
-      // always shows active portal applicants alongside any /api/org/candidates/ entries.
+      // Include unique candidates from submitted CandidateApplications using their account email
+      // so distinct candidate accounts always appear with the email they used to apply.
       const seenEmails = new Set(
         orgProfiles.map((p) => (p.email || "").trim().toLowerCase()).filter(Boolean)
       );
       const derivedFromApps: CandidateProfile[] = [];
       for (const app of loadedApplications) {
-        const emailKey = (app.email || "").trim().toLowerCase();
+        const displayEmail = (app.accountEmail || app.email || "").trim();
+        const emailKey = displayEmail.toLowerCase();
         if (emailKey && seenEmails.has(emailKey)) continue;
         if (emailKey) seenEmails.add(emailKey);
         derivedFromApps.push({
           id: app.id,
           name: app.name,
-          email: app.email,
+          email: displayEmail,
           phone: app.phone || "",
           location: app.location || "",
           resume: app.resumeDownloadUrl || undefined,
@@ -1067,10 +1069,15 @@ export default function RecruiterDashboard() {
     setScheduleSuccessMsg("");
     setIsSubmitting(true);
     try {
+      const parsedSchedule = scheduleDateTime ? new Date(scheduleDateTime) : null;
+      const isoScheduleDate =
+        parsedSchedule && !Number.isNaN(parsedSchedule.getTime())
+          ? parsedSchedule.toISOString()
+          : scheduleDateTime;
       const res = await authenticatedFetch(`/api/applications/${selectedCandidate.id}/schedule/`, {
         method: "POST",
         body: JSON.stringify({
-          scheduled_date: scheduleDateTime,
+          scheduled_date: isoScheduleDate,
           language: scheduleLanguage
         })
       });
@@ -1122,6 +1129,14 @@ export default function RecruiterDashboard() {
       setSelectedCandidate((current) =>
         current?.id === application.id ? updatedApplication : current
       );
+      if (decision === "approve") {
+        setSelectedCandidate(updatedApplication);
+        setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+        setScheduleLanguage(updatedApplication.interviewLanguage || "English");
+        setScheduleSuccessMsg("");
+        setFormError("");
+        setIsConductAnywayOpen(true);
+      }
     } catch {
       setPageError("The interview decision could not be saved because the server is unreachable.");
     } finally {
@@ -1353,7 +1368,7 @@ export default function RecruiterDashboard() {
           }}
           className={`${
             isExpanded || mobileSidebarOpen ? "w-64" : "w-16"
-          } fixed inset-y-0 left-0 z-50 lg:sticky lg:top-0 bg-[#234E4B] text-[#F3ECE9] border-r border-[#1B3D3B] flex flex-col shrink-0 h-screen shadow-xs transition-all duration-300 ease-in-out ${
+          } fixed inset-y-0 left-0 z-50 lg:static bg-[#234E4B] text-[#F3ECE9] border-r border-[#1B3D3B] flex flex-col shrink-0 shadow-xs transition-all duration-300 ease-in-out ${
             mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
         >
@@ -1458,7 +1473,10 @@ export default function RecruiterDashboard() {
 
             {/* Tab 4: Candidate Applications */}
             <button
-              onClick={() => setActiveTab("applications")}
+              onClick={() => {
+                setSelectedCandidate(null);
+                setActiveTab("applications");
+              }}
               title="Candidate Applications"
               className={`w-full flex items-center rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
                 isExpanded ? "justify-between px-3.5 py-3" : "justify-center p-2.5 w-10 h-10 mx-auto"
@@ -1477,50 +1495,6 @@ export default function RecruiterDashboard() {
                 </svg>
                 {isExpanded && <span>Candidate Applications</span>}
               </div>
-            </button>
-          </div>
-
-          {/* Quick Create Button in Sidebar */}
-          {isExpanded && (
-            <div className="p-4 border-t border-slate-100 dark:border-slate-700">
-              <button
-                onClick={() => setIsCreateJobOpen(true)}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-gradient-to-r from-[#0d6efd] to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
-              >
-                <span className="text-sm leading-none">+</span>
-                <span>Create New Job</span>
-              </button>
-            </div>
-          )}
-
-          {/* Bottom Recruiter User Card */}
-          <div className="p-4 border-t border-slate-100 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/60 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#0d6efd] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                R
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                  Recruiter workspace
-                </p>
-                <p className="text-[10px] text-slate-400 truncate">
-                  Manage roles and applicants
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                clearAuthData();
-                router.push("/login?portal=recruiter");
-              }}
-              className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-              title="Logout"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
             </button>
           </div>
         </aside>
@@ -2242,7 +2216,36 @@ export default function RecruiterDashboard() {
           {/* ============================================================== */}
           {/* VIEW 4: CANDIDATE APPLICATIONS                                 */}
           {/* ============================================================== */}
-          {activeTab === "applications" && (
+          {activeTab === "applications" && selectedCandidate && (
+            <div className="animate-in fade-in duration-200">
+              <ApplicationReviewWorkspace
+                candidate={selectedCandidate}
+                activeTab={candidateDetailTab}
+                onTabChange={setCandidateDetailTab}
+                onClose={() => setSelectedCandidate(null)}
+                onDownloadTranscript={(cand) => downloadTranscript(cand)}
+                onPreviewScreenshot={(shot) => setPreviewedScreenshot(shot)}
+                onApprove={(cand) => void handleInterviewDecision(cand, "approve")}
+                onDecline={(cand) => void handleInterviewDecision(cand, "decline")}
+                onConductAnyway={() => {
+                  setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+                  setScheduleLanguage(selectedCandidate.interviewLanguage || "English");
+                  setIsConductAnywayOpen(true);
+                }}
+                onSchedule={(cand) => {
+                  setSelectedCandidate(cand);
+                  setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+                  setScheduleLanguage(cand.interviewLanguage || "English");
+                  setIsConductAnywayOpen(true);
+                }}
+                isSubmitting={isSubmitting}
+                scheduleSuccessMsg={scheduleSuccessMsg}
+                formError={formError}
+              />
+            </div>
+          )}
+
+          {activeTab === "applications" && !selectedCandidate && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -2374,7 +2377,7 @@ export default function RecruiterDashboard() {
                         <tr key={cand.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40 transition">
                           <td className="px-6 py-4">
                             <p className="font-bold text-slate-900 dark:text-white">{cand.name}</p>
-                            <p className="text-[11px] text-slate-400">{cand.email}</p>
+                            <p className="text-[11px] text-slate-400">{cand.accountEmail || cand.email}</p>
                           </td>
                           <td className="px-6 py-4 font-medium text-slate-700 dark:text-slate-300">
                             {cand.appliedJobTitle || "Position not available"}
@@ -2854,6 +2857,7 @@ export default function RecruiterDashboard() {
                             onClick={() => {
                               setCandidateDetailTab("analysis");
                               setSelectedCandidate(application);
+                              setActiveTab("applications");
                               setSelectedJobAnalyticsJob(null);
                             }}
                             className="font-semibold text-blue-700 hover:underline dark:text-blue-300"
@@ -2874,355 +2878,135 @@ export default function RecruiterDashboard() {
         )}
 
         {isConductAnywayOpen && selectedCandidate && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="conduct-interview-title">
-            <section className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-800">
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="conduct-interview-title"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setIsConductAnywayOpen(false);
+            }}
+          >
+            <section className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 animate-in fade-in zoom-in-95">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 id="conduct-interview-title" className="text-lg font-bold text-slate-900 dark:text-white">Approve interview anyway</h2>
-                  <p className="mt-1 text-sm text-slate-500">This application is marked {selectedCandidate.recommendation || "conditional"}. Approving will allow the candidate to schedule or start their interview from their portal.</p>
+                  <h2 id="conduct-interview-title" className="text-lg font-bold text-[#234E4B] dark:text-white">
+                    {!selectedCandidate.recruiterApprovedInterview &&
+                    (selectedCandidate.recommendation || "").toLowerCase().includes("not recommended")
+                      ? "Conduct Interview Anyway"
+                      : "Schedule Interview"}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#5A827F] dark:text-slate-400">
+                    {!selectedCandidate.recruiterApprovedInterview &&
+                    (selectedCandidate.recommendation || "").toLowerCase().includes("not recommended")
+                      ? "This candidate is not recommended, but you can still schedule an interview. We'll email a one-click link to the candidate."
+                      : "Select the interview date, time, and language. This will schedule the interview for the candidate on your dashboard."}
+                  </p>
                 </div>
-                <button type="button" onClick={() => setIsConductAnywayOpen(false)} aria-label="Close approval dialog" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700">×</button>
-              </div>
-              <div className="mt-4 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-900">
-                <p className="font-semibold text-slate-900 dark:text-white">{selectedCandidate.name}</p>
-                <p className="text-slate-500">{selectedCandidate.email}</p>
-                <p className="mt-2 text-slate-600 dark:text-slate-300">{selectedCandidate.appliedJobTitle || "Position not available"} · {selectedCandidate.company || "Company not available"}</p>
-              </div>
-              {formError && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{formError}</p>}
-              <div className="flex justify-end gap-2 pt-4">
-                <button type="button" onClick={() => setIsConductAnywayOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-600">Cancel</button>
                 <button
                   type="button"
-                  disabled={isSubmitting}
-                  onClick={async () => {
-                    await handleInterviewDecision(selectedCandidate, "approve");
-                    setIsConductAnywayOpen(false);
-                  }}
-                  className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  onClick={() => setIsConductAnywayOpen(false)}
+                  aria-label="Close schedule dialog"
+                  className="rounded-lg px-2.5 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
                 >
-                  {isSubmitting ? "Approving..." : "Approve interview"}
+                  ×
                 </button>
               </div>
+
+              <form onSubmit={handleScheduleInterview} className="mt-4 space-y-4">
+                <div className="rounded-xl bg-[#FAF6F4] dark:bg-slate-900/70 border border-[#E5DCD6] dark:border-slate-700 p-3.5 text-xs space-y-2">
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#5A827F] dark:text-slate-400 block">Candidate:</span>
+                    <p className="font-bold text-[#234E4B] dark:text-white text-sm">
+                      {selectedCandidate.name} ({selectedCandidate.accountEmail || selectedCandidate.email})
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#5A827F] dark:text-slate-400 block">Position:</span>
+                    <p className="font-semibold text-[#3E6B68] dark:text-slate-200">
+                      {selectedCandidate.appliedJobTitle || "Position not available"}
+                      {selectedCandidate.company ? ` at ${selectedCandidate.company}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="recruiter-schedule-datetime" className="block text-xs font-semibold text-[#234E4B] dark:text-slate-200 mb-1.5">
+                    Select Time
+                  </label>
+                  <input
+                    id="recruiter-schedule-datetime"
+                    type="datetime-local"
+                    required
+                    value={scheduleDateTime}
+                    min={currentDateTime || undefined}
+                    max={toLocalDateTimeValue(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000))}
+                    onChange={(e) => setScheduleDateTime(e.target.value)}
+                    className="w-full rounded-xl border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#234E4B]"
+                  />
+                  <p className="mt-1 text-[11px] text-[#5A827F] dark:text-slate-400">
+                    Select a time within the next 2 days
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="recruiter-schedule-language" className="block text-xs font-semibold text-[#234E4B] dark:text-slate-200 mb-1.5">
+                    Interview Language
+                  </label>
+                  <select
+                    id="recruiter-schedule-language"
+                    value={scheduleLanguage}
+                    onChange={(e) => setScheduleLanguage(e.target.value)}
+                    className="w-full rounded-xl border border-[#CBD5E1] dark:border-slate-600 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#234E4B]"
+                  >
+                    <option value="English">English</option>
+                    <option value="Urdu">Urdu</option>
+                  </select>
+                </div>
+
+                {formError && (
+                  <p role="alert" className="rounded-lg bg-rose-50 dark:bg-rose-950/40 p-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsConductAnywayOpen(false)}
+                    className="rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-2 text-xs font-semibold text-[#234E4B] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !scheduleDateTime}
+                    className="rounded-xl bg-[#EC6745] hover:bg-[#D95636] px-5 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 cursor-pointer transition"
+                  >
+                    {isSubmitting ? "Scheduling..." : "Schedule Interview"}
+                  </button>
+                </div>
+              </form>
             </section>
           </div>
         )}
 
-        {/* Candidate Detail Modal */}
-        {selectedCandidate && !isConductAnywayOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-            <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 w-full max-w-5xl shadow-2xl p-6 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#0d6efd] text-white flex items-center justify-center font-bold text-base">
-                    {(selectedCandidate.name || "?")[0]}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900 dark:text-white text-base">{selectedCandidate.name}</h3>
-                    <p className="text-xs text-slate-400">{selectedCandidate.email}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setSelectedCandidate(null)}
-                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white text-lg"
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div className="my-4 space-y-4 text-xs">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">MATCH SCORE</span>
-                    <span className="text-base font-black text-emerald-600">
-                      {selectedCandidate.matchScore ?? 0}%
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">RECOMMENDATION</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {selectedCandidate.recommendation || "Unrated"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">STATUS</span>
-                    <span className="font-bold text-blue-600">
-                      {selectedCandidate.status || "Application submitted"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">APPLIED DATE</span>
-                    <span className="font-semibold text-slate-600 dark:text-slate-300">
-                      {selectedCandidate.appliedDate || "Not available"}
-                    </span>
-                  </div>
-                </div>
-
-                {scheduleSuccessMsg && (
-                  <div className="p-3 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 font-semibold text-xs">
-                    {scheduleSuccessMsg}
-                  </div>
-                )}
-
-                {formError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-700">{formError}</p>}
-
-                <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 dark:border-slate-700">
-                  {([
-                    ["analysis", "Analysis"],
-                    ["details", "Candidate details"],
-                    ["job", "Job details"],
-                    ["results", "Final evaluation"],
-                  ] as const).map(([tab, label]) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setCandidateDetailTab(tab)}
-                      className={`rounded-lg px-3 py-2 text-xs font-semibold ${candidateDetailTab === tab ? "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"}`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {candidateDetailTab === "analysis" && (
-                  <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-                    <div className="space-y-4">
-                      <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-bold text-slate-900 dark:text-white">Skills analysis</h4>
-                          <span className="font-bold text-blue-700 dark:text-blue-300">{selectedCandidate.skillsMatchScore ?? 0}%</span>
-                        </div>
-                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{selectedCandidate.skillAnalysisText || "No skills analysis is available."}</p>
-                        <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Strengths · matched skills</p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {(selectedCandidate.skillsMatched || []).length
-                            ? selectedCandidate.skillsMatched!.map((skill) => <span key={skill} className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">{skill}</span>)
-                            : <span className="text-xs text-slate-500">None recorded</span>}
-                        </div>
-                        <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">Weaknesses · skills to assess</p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {(selectedCandidate.skillsMissing || []).length
-                            ? selectedCandidate.skillsMissing!.map((skill) => <span key={skill} className="rounded-full bg-rose-50 px-2.5 py-1 text-[11px] text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">{skill}</span>)
-                            : <span className="text-xs text-slate-500">None recorded</span>}
-                        </div>
-                      </section>
-                      <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                        <h4 className="font-bold text-slate-900 dark:text-white">Education analysis</h4>
-                        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{selectedCandidate.educationAnalysis || "No education analysis is available."}</p>
-                      </section>
-                      {selectedCandidate.aiFeedback && (
-                        <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                          <h4 className="font-bold text-slate-900 dark:text-white">Interview feedback</h4>
-                          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{selectedCandidate.aiFeedback}</p>
-                        </section>
-                      )}
-                    </div>
-                    <aside className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                      <h4 className="font-bold text-slate-900 dark:text-white">Application timeline</h4>
-                      <ol className="mt-3 space-y-3">
-                        {(selectedCandidate.timeline || []).map((item, index) => (
-                          <li key={`${item.step}-${index}`} className="border-l-2 border-blue-200 pl-3 dark:border-blue-900">
-                            <p className="font-semibold text-slate-800 dark:text-slate-200">{item.step}</p>
-                            <p className="mt-0.5 text-[11px] text-slate-500">{item.date}</p>
-                          </li>
-                        ))}
-                        {!selectedCandidate.timeline?.length && <li className="text-xs text-slate-500">No timeline events have been recorded.</li>}
-                      </ol>
-                    </aside>
-                  </div>
-                )}
-
-                {candidateDetailTab === "details" && (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {[
-                      ["Phone", selectedCandidate.phone],
-                      ["Location", selectedCandidate.location],
-                      ["Experience", selectedCandidate.experience],
-                      ["Career level", selectedCandidate.careerLevel],
-                      ["Education", selectedCandidate.education],
-                      ["Institute", selectedCandidate.educationInstitute],
-                      ["Recent role", selectedCandidate.experienceTitle],
-                      ["Languages", getApplicationProfileList(selectedCandidate, "languages").join(", ")],
-                      ["Skills from resume", getApplicationProfileList(selectedCandidate, "skills").join(", ")],
-                      ["Applied", selectedCandidate.appliedDate],
-                    ].map(([label, value]) => (
-                      <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
-                        <p className="text-[11px] font-semibold uppercase text-slate-500">{label}</p>
-                        <p className="mt-1 text-sm text-slate-800 dark:text-slate-200">{value || "Not provided"}</p>
-                      </div>
-                    ))}
-                    <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900 sm:col-span-2">
-                      <p className="text-[11px] font-semibold uppercase text-slate-500">Experience summary</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200">{selectedCandidate.experienceDesc || "Not provided"}</p>
-                    </div>
-                    <div className="sm:col-span-2">
-                      {selectedCandidate.resumeDownloadUrl ? (
-                        <a href={selectedCandidate.resumeDownloadUrl} target="_blank" rel="noreferrer" className="inline-flex rounded-lg border border-blue-300 px-3 py-2 font-semibold text-blue-700 dark:border-blue-800 dark:text-blue-300">View resume</a>
-                      ) : (
-                        <p className="text-xs text-slate-500">No resume download is available.</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {candidateDetailTab === "job" && (
-                  <section className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                    <div>
-                      <h4 className="font-bold text-slate-900 dark:text-white">{selectedCandidate.appliedJobTitle || "Position not available"}</h4>
-                      <p className="text-xs text-slate-500">{selectedCandidate.company || "Company not available"} · {selectedCandidate.jobLocation || "Location not available"}</p>
-                    </div>
-                    <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">{selectedCandidate.jobDescription || "No job description is available."}</p>
-                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Required skills</p>
-                    <div className="flex flex-wrap gap-2">
-                      {(selectedCandidate.jobTechnicalSkills || []).length
-                        ? selectedCandidate.jobTechnicalSkills!.map((skill) => <span key={skill} className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">{skill}</span>)
-                        : <span className="text-xs text-slate-500">No specific skills listed.</span>}
-                    </div>
-                  </section>
-                )}
-
-                {candidateDetailTab === "results" && (
-                  <div className="space-y-4">
-                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                      <div>
-                        <p className="text-xs text-slate-500">Interview assessment</p>
-                        <p className="text-2xl font-bold text-slate-900 dark:text-white">{selectedCandidate.overallScore ?? 0}/100</p>
-                      </div>
-                      <div className="text-sm">
-                        <p><span className="text-slate-500">Recommendation:</span> {selectedCandidate.recommendation || "Unrated"}</p>
-                        <p className="mt-1"><span className="text-slate-500">Skills match:</span> {selectedCandidate.skillsMatchScore ?? 0}%</p>
-                        <p className="mt-1"><span className="text-slate-500">Experience match:</span> {selectedCandidate.experienceMatchScore ?? 0}%</p>
-                        <p className="mt-1"><span className="text-slate-500">Education match:</span> {selectedCandidate.educationMatchScore ?? 0}%</p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!selectedCandidate.transcript?.length}
-                        onClick={() => downloadTranscript(selectedCandidate)}
-                        className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40 dark:border-blue-800 dark:text-blue-300"
-                      >
-                        Download transcript
-                      </button>
-                    </section>
-                    {(selectedCandidate.screenshots || []).length > 0 && (
-                      <section>
-                        <h4 className="mb-2 font-semibold text-slate-900 dark:text-white">Interview screenshots (up to 6)</h4>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {selectedCandidate.screenshots!.slice(0, 6).map((screenshot, index) => (
-                            <figure key={screenshot.id || index} className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                              {screenshot.image || screenshot.imageUrl ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewedScreenshot({
-                                    url: screenshot.image || screenshot.imageUrl || "",
-                                    label: screenshot.label || screenshot.timestamp || "Interview screenshot",
-                                  })}
-                                  aria-label={`Enlarge ${screenshot.label || "interview screenshot"}`}
-                                  className="block w-full"
-                                >
-                                  <img src={screenshot.image || screenshot.imageUrl} alt={screenshot.label || "Interview screenshot"} className="h-36 w-full object-cover" />
-                                </button>
-                              ) : (
-                                <div className="flex h-36 items-center justify-center bg-slate-100 text-xs text-slate-500 dark:bg-slate-900">Image unavailable</div>
-                              )}
-                              <figcaption className="p-2 text-[11px] text-slate-600 dark:text-slate-300">{screenshot.label || screenshot.timestamp || "Interview capture"}</figcaption>
-                            </figure>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                    <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                      <h4 className="font-semibold text-slate-900 dark:text-white">Interview transcript</h4>
-                      {(selectedCandidate.transcript || []).length ? (
-                        <div className="mt-3 max-h-80 space-y-3 overflow-y-auto">
-                          {selectedCandidate.transcript!.map((message, index) => {
-                            const isInterviewer = message.speaker === "AI Interviewer" || message.sender === "ai";
-                            return (
-                              <div key={index} className={`rounded-xl p-3 ${isInterviewer ? "mr-6 bg-blue-50 dark:bg-blue-950/30" : "ml-6 bg-slate-50 dark:bg-slate-900"}`}>
-                                <div className="flex justify-between gap-3 text-[11px] font-semibold text-slate-500">
-                                  <span>{isInterviewer ? "Interviewer" : selectedCandidate.name}</span>
-                                  <span>{message.time || ""}</span>
-                                </div>
-                                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-200">{message.text || ""}</p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-sm text-slate-500">No interview transcript is available yet.</p>
-                      )}
-                    </section>
-                    <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-                      <h4 className="font-semibold text-slate-900 dark:text-white">Final remarks</h4>
-                      <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{selectedCandidate.aiFeedback || "No final evaluation remarks are available yet."}</p>
-                    </section>
-                  </div>
-                )}
-
-                {candidateDetailTab === "analysis" && !selectedCandidate.recruiterApprovedInterview &&
-                  !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(selectedCandidate.status || "") && (
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
-                      {(selectedCandidate.matchScore ?? 0) <= 50 ? (
-                        <>
-                          <span className="mr-auto rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                            Not Eligible (Overall score ≤ 50% — cannot interview)
-                          </span>
-                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "decline")} className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300">Decline interview</button>
-                        </>
-                      ) : (
-                        <>
-                          {(selectedCandidate.recommendation || "").toLowerCase().includes("not recommended") && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
-                                setIsConductAnywayOpen(true);
-                              }}
-                              className="rounded-lg border border-amber-400 px-4 py-2 text-sm font-semibold text-amber-800 dark:text-amber-300"
-                            >
-                              Conduct interview anyway
-                            </button>
-                          )}
-                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "decline")} className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300">Decline interview</button>
-                          <button type="button" disabled={isSubmitting} onClick={() => void handleInterviewDecision(selectedCandidate, "approve")} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve interview</button>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                {selectedCandidate.recruiterApprovedInterview &&
-                  !["Interview Scheduled", "Interview Completed", "Interview In Progress"].includes(selectedCandidate.status || "") && (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/25 dark:text-emerald-300">
-                      <span className="font-bold">Interview Approved</span> — The candidate can now schedule or start their interview from their portal.
-                    </div>
-                  )}
-
-                  {previewedScreenshot && (
-                    <div
-                      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4"
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label={previewedScreenshot.label}
-                      onClick={(event) => {
-                        if (event.target === event.currentTarget) setPreviewedScreenshot(null);
-                      }}
-                    >
-                      <button type="button" onClick={() => setPreviewedScreenshot(null)} aria-label="Close screenshot preview" className="absolute right-5 top-4 rounded-lg px-3 py-1 text-2xl text-white hover:bg-white/10">×</button>
-                      <figure className="max-h-full max-w-full">
-                        <img src={previewedScreenshot.url} alt={previewedScreenshot.label} className="max-h-[80vh] max-w-full rounded-xl object-contain" />
-                        <figcaption className="mt-2 text-center text-sm text-white">{previewedScreenshot.label}</figcaption>
-                      </figure>
-                    </div>
-                  )}
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-700 flex justify-end">
-                <button
-                  onClick={() => setSelectedCandidate(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+        {/* Screenshot Lightbox Preview */}
+        {previewedScreenshot && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={previewedScreenshot.label}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setPreviewedScreenshot(null);
+            }}
+          >
+            <button type="button" onClick={() => setPreviewedScreenshot(null)} aria-label="Close screenshot preview" className="absolute right-5 top-4 rounded-lg px-3 py-1 text-2xl text-white hover:bg-white/10">×</button>
+            <figure className="max-h-full max-w-full">
+              <img src={previewedScreenshot.url} alt={previewedScreenshot.label} className="max-h-[80vh] max-w-full rounded-xl object-contain" />
+              <figcaption className="mt-2 text-center text-sm text-white">{previewedScreenshot.label}</figcaption>
+            </figure>
           </div>
         )}
       </div>

@@ -26,6 +26,7 @@ export interface CandidateApplication {
   id: string;
   name: string;
   email: string;
+  accountEmail?: string;
   phone?: string;
   location?: string;
   countryId?: number | null;
@@ -39,8 +40,16 @@ export interface CandidateApplication {
   jobDescription?: string;
   jobTechnicalSkills?: string[];
   jobWorkMode?: string;
+  workMode?: string;
+  employmentType?: string;
   jobDepartment?: string;
   jobExperience?: string;
+  jobResponsibilities?: string[];
+  jobRequiredQualifications?: string[];
+  jobPreferredQualifications?: string[];
+  jobBenefits?: string[];
+  created_at?: string;
+  updated_at?: string;
   experience?: string;
   experienceTitle?: string;
   experienceDesc?: string;
@@ -61,6 +70,7 @@ export interface CandidateApplication {
   recruiterApprovedInterview?: boolean;
   canScheduleInterview?: boolean;
   scheduledInterviewAt?: string | null;
+  interviewLanguage?: string;
   interviewStartedAt?: string | null;
   interviewEndedAt?: string | null;
   retellCallId?: string;
@@ -83,8 +93,11 @@ export interface CandidateApplication {
   transcript?: {
     sender?: string;
     speaker?: string;
+    role?: string;
     time?: string;
+    timestamp?: string;
     text?: string;
+    content?: string;
   }[];
   voluntaryDisclosure?: {
     ageBand?: string | null;

@@ -271,16 +271,17 @@ class InterviewSessionAndRetakeLockTests(TestCase):
         self.assertEqual(post_response.status_code, 200)
         self.assertEqual(post_response.json()["application"]["interviewLanguage"], "Urdu")
 
-    def test_recruiter_cannot_schedule_interview_for_candidate(self):
+    def test_recruiter_can_approve_and_schedule_interview(self):
         self.client.force_authenticate(self.recruiter)
         response = self.client.post(
             f"/api/applications/{self.application.id}/schedule/",
-            {"scheduled_date": "2026-12-10 14:30"},
+            {"scheduled_date": "2026-12-10 14:30", "language": "English"},
             format="json",
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
         self.application.refresh_from_db()
-        self.assertFalse(self.application.recruiter_approved_interview)
+        self.assertTrue(self.application.recruiter_approved_interview)
+        self.assertEqual(self.application.status, "Interview Scheduled")
 
     def test_approved_recruiter_can_update_job_details(self):
         self.client.force_authenticate(self.recruiter)

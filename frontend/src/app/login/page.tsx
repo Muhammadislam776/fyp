@@ -9,8 +9,16 @@ import SmartHireLogo from "@/components/SmartHireLogo";
 
 type PortalType = "recruiter" | "candidate" | "admin";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+function getApiUrl(): string {
+  const envUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host && host !== "localhost" && host !== "127.0.0.1" && envUrl.includes("localhost")) {
+      return `${window.location.protocol}//${host}:8000`;
+    }
+  }
+  return envUrl;
+}
 
 export default function LoginPage() {
   const [portal] = useState<PortalType>("recruiter");
@@ -39,7 +47,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/auth/login/`, {
+      const response = await fetch(`${getApiUrl()}/api/auth/login/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -93,29 +101,40 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen w-full bg-[#eef0f4] flex items-center justify-center p-3 sm:p-5 lg:p-6 antialiased">
+    <main className="min-h-screen w-full bg-[#F3ECE9] flex items-center justify-center p-3 sm:p-5 lg:p-6 antialiased">
       {/* Outer Login Card */}
-      <div className="w-full max-w-[1080px] bg-white rounded-[24px] shadow-[0_20px_60px_rgba(0,0,0,0.08)] border border-slate-200/80 overflow-hidden my-auto">
+      <div className="w-full max-w-[1080px] bg-[#FAF6F4] rounded-2xl sm:rounded-[24px] shadow-[0_20px_60px_rgba(35,78,75,0.1)] border border-[#DDD0CB] overflow-hidden my-auto">
 
         {/* Main Content: Left Visual + Right Login Form */}
-        <div className="flex flex-col lg:flex-row p-4 sm:p-6 lg:p-8 gap-6 lg:gap-10">
+        <div className="flex flex-col lg:flex-row p-4 sm:p-6 lg:p-8 gap-5 sm:gap-6 lg:gap-10">
 
-          {/* Left Visual Editorial Panel */}
-          <section className="w-full lg:w-[48%] flex flex-col justify-between overflow-hidden pr-0 lg:pr-4">
+          {/* Mobile Compact Brand Header (shown only on < lg so form is immediately visible) */}
+          <div className="flex lg:hidden items-center justify-between border-b border-[#DDD0CB] pb-3.5">
+            <div className="flex items-center gap-2">
+              <SmartHireLogo size="sm" theme="light" />
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#DCE8E6] text-[#234E4B] border border-[#B6CFCB]">
+                v3.0
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-[#3E6B68]">AI Screening</span>
+          </div>
+
+          {/* Left Visual Editorial Panel (Desktop/Tablet) */}
+          <section className="hidden lg:flex w-full lg:w-[48%] flex-col justify-between overflow-hidden pr-0 lg:pr-4">
             <div>
               {/* Badge Row */}
-              <div className="flex items-center gap-2.5 mb-6 sm:mb-8">
+              <div className="flex items-center gap-2.5 mb-8">
                 <SmartHireLogo size="md" theme="light" />
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#ecfdf5] text-[#10b981] border border-[#a7f3d0]">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#DCE8E6] text-[#234E4B] border border-[#B6CFCB]">
                   v3.0
                 </span>
               </div>
 
               {/* Editorial Typography */}
-              <h1 className="text-3xl sm:text-[40px] font-bold text-slate-900 leading-[1.08] tracking-tight">
+              <h1 className="text-[40px] font-bold text-[#234E4B] leading-[1.08] tracking-tight">
                 Find The<br />
                 Perfect<br />
-                <span className="font-serif italic font-normal text-[#c2410c]">
+                <span className="font-serif italic font-normal text-[#EC6745]">
                   Candidates
                 </span><br />
                 with AI
@@ -123,19 +142,19 @@ export default function LoginPage() {
 
               {/* Subtext */}
               <div className="mt-5">
-                <p className="text-xs font-bold text-slate-900">
+                <p className="text-xs font-bold text-[#234E4B]">
                   AI-Powered Screening
                 </p>
-                <p className="text-[11.5px] text-slate-400 mt-0.5">
+                <p className="text-[11.5px] text-[#5A827F] mt-0.5">
                   Automatically filter and rank candidates
                 </p>
               </div>
             </div>
 
             {/* Bottom 3D Translucent Rainbow Glass Louvers Art */}
-            <div className="relative mt-8 sm:mt-12 h-52 sm:h-60 w-full overflow-hidden flex items-end justify-center">
+            <div className="relative mt-12 h-60 w-full overflow-hidden flex items-end justify-center">
               {/* Ambient Radial Color Glow Underneath */}
-              <div className="absolute -bottom-10 left-1/4 w-72 h-36 bg-gradient-to-r from-pink-400 via-amber-300 via-emerald-300 to-sky-400 blur-3xl opacity-40 rounded-full pointer-events-none" />
+              <div className="absolute -bottom-10 left-1/4 w-72 h-36 bg-gradient-to-r from-[#234E4B]/30 via-[#EC6745]/25 to-[#4FB3AD]/30 blur-3xl opacity-50 rounded-full pointer-events-none" />
 
               {/* Diagonal Fan of Translucent Colorful Glass Slats */}
               <div className="relative flex items-end justify-center w-full h-full pb-2">
@@ -164,15 +183,15 @@ export default function LoginPage() {
           </section>
 
           {/* Right Login Form Panel */}
-          <section className="w-full lg:w-[52%] flex flex-col justify-center px-2 sm:px-6 lg:px-8 py-2">
-            <div className="w-full max-w-[390px] mx-auto">
+          <section className="w-full lg:w-[52%] flex flex-col justify-center px-1 sm:px-6 lg:px-8 py-2">
+            <div className="w-full max-w-[400px] mx-auto">
 
               {/* Header Title & Subtitle */}
               <div className="mb-5">
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-bold text-[#234E4B] tracking-tight">
                   Welcome Back
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs sm:text-sm text-[#5A827F] mt-1">
                   Sign in to access your recruitment dashboard
                 </p>
               </div>
@@ -214,7 +233,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-slate-200/90 bg-[#fbfcfd] px-4 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-300 outline-none transition focus:border-slate-800 focus:bg-white focus:ring-1 focus:ring-slate-800"
+                    className="w-full rounded-xl border border-[#C9B8B1] bg-white px-4 py-3 text-sm text-[#234E4B] placeholder:text-[#5A827F]/60 outline-none transition focus:border-[#234E4B]"
                   />
                 </div>
 
@@ -228,7 +247,7 @@ export default function LoginPage() {
                     </label>
                     <Link
                       href="/forgot-password"
-                      className="text-[11px] font-semibold text-[#234E4B] hover:text-[#EC6745] hover:underline transition"
+                      className="text-xs font-semibold text-[#234E4B] hover:text-[#EC6745] hover:underline transition"
                     >
                       Forgot password?
                     </Link>
@@ -242,7 +261,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="w-full rounded-xl border border-slate-200/90 bg-[#fbfcfd] px-4 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-300 outline-none transition focus:border-slate-800 focus:bg-white focus:ring-1 focus:ring-slate-800"
+                    className="w-full rounded-xl border border-[#C9B8B1] bg-white px-4 py-3 text-sm text-[#234E4B] placeholder:text-[#5A827F]/60 outline-none transition focus:border-[#234E4B]"
                   />
                 </div>
 
@@ -252,7 +271,7 @@ export default function LoginPage() {
                     type="checkbox"
                     checked={keepSignedIn}
                     onChange={(e) => setKeepSignedIn(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 accent-slate-900"
+                    className="h-4 w-4 rounded border-[#C9B8B1] accent-[#234E4B]"
                   />
                   <span>Keep me signed in</span>
                 </label>
@@ -261,7 +280,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#EC6745] hover:bg-[#D95636] active:scale-[0.99] text-white py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full min-h-[44px] bg-[#EC6745] hover:bg-[#D95636] active:scale-[0.99] text-white py-3 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {loading ? "Signing in..." : "Sign In →"}
                 </button>
@@ -269,14 +288,14 @@ export default function LoginPage() {
 
               {/* OR CONTINUE WITH Divider */}
               <div className="relative my-4 flex items-center justify-center">
-                <div className="w-full border-t border-slate-100" />
-                <span className="absolute bg-white px-3 text-[9px] font-bold tracking-widest text-slate-300 uppercase">
+                <div className="w-full border-t border-[#DDD0CB]" />
+                <span className="absolute bg-[#FAF6F4] px-3 text-[10px] font-bold tracking-widest text-[#5A827F] uppercase">
                   OR CONTINUE WITH
                 </span>
               </div>
 
-              {/* Social Logins Side-by-Side */}
-              <div className="flex items-center gap-2.5">
+              {/* Social Logins Side-by-Side (stacked on ultra-narrow mobile) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Google Button */}
                 <button
                   type="button"
@@ -285,7 +304,7 @@ export default function LoginPage() {
                       setError("Unable to start Google sign-in. Please try again.")
                     )
                   }
-                  className="flex-1 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition shadow-sm"
+                  className="w-full min-h-[42px] rounded-xl border border-[#C9B8B1] bg-white hover:bg-[#F3ECE9] text-[#234E4B] py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition shadow-sm cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24">
                     <path
@@ -316,7 +335,7 @@ export default function LoginPage() {
                       setError("Unable to start LinkedIn sign-in. Please try again.")
                     )
                   }
-                  className="flex-1 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-700 py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition shadow-sm"
+                  className="w-full min-h-[42px] rounded-xl border border-[#C9B8B1] bg-white hover:bg-[#F3ECE9] text-[#234E4B] py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-2 transition shadow-sm cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5" viewBox="0 0 23 23">
                     <path fill="#0A66C2" d="M3.5 3.5h16v16h-16z" />

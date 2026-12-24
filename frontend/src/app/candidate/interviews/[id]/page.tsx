@@ -103,6 +103,54 @@ export default function InterviewRoomPage() {
   const endingRef = useRef(false);
   const lastSavedTranscriptRef = useRef("");
   const transcriptSaveTimerRef = useRef<number | null>(null);
+  const capturedScreenshotsRef = useRef<Array<{ id: string; timestamp: string; label: string; imageUrl: string }>>([]);
+
+  const captureCandidateScreenshot = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+      return;
+    }
+    if (capturedScreenshotsRef.current.length >= 5) {
+      return;
+    }
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const imageUrl = canvas.toDataURL("image/jpeg", 0.65);
+      if (!imageUrl || imageUrl.length < 100) return;
+      const nextIndex = capturedScreenshotsRef.current.length + 1;
+      capturedScreenshotsRef.current.push({
+        id: `shot-${Date.now()}-${nextIndex}`,
+        label: `Screenshot ${nextIndex}`,
+        timestamp: new Date().toLocaleTimeString("en-US", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }),
+        imageUrl,
+      });
+    } catch {
+      // Ignore canvas capture errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!interviewStarted || interviewCompleted) return;
+    const initialTimer = window.setTimeout(() => {
+      captureCandidateScreenshot();
+    }, 3000);
+    const interval = window.setInterval(() => {
+      captureCandidateScreenshot();
+    }, 15000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+    };
+  }, [interviewStarted, interviewCompleted, captureCandidateScreenshot]);
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -299,6 +347,9 @@ export default function InterviewRoomPage() {
     await bridgeRef.current?.disconnect();
     bridgeRef.current = null;
 
+    // Capture a final screenshot before stopping the webcam stream if fewer than 5 were taken
+    captureCandidateScreenshot();
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -311,6 +362,7 @@ export default function InterviewRoomPage() {
           application_id: id,
           retell_call_id: startPayloadRef.current?.retell?.call_id || session?.retellCallId || "",
           transcript: transcriptToSend,
+          screenshots: capturedScreenshotsRef.current,
         }),
       });
 

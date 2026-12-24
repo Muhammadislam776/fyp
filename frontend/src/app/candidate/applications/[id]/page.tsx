@@ -60,7 +60,7 @@ type ApplicationDetail = {
   skillsMissing?: string[];
   skillAnalysisText?: string;
   educationAnalysis?: string;
-  screenshots?: string[];
+  screenshots?: Array<string | { id?: string | number; image?: string; imageUrl?: string; timestamp?: string; label?: string }>;
   interviewEndedAt?: string | null;
   transcript?: Array<{ speaker?: string; role?: string; text?: string; content?: string; timestamp?: string }>;
   timeline?: TimelineItem[];
@@ -122,7 +122,7 @@ export default function ApplicationDetailPage() {
     let interval: number | undefined;
     const timeout = window.setTimeout(() => {
       setCurrentTime(Date.now());
-      interval = window.setInterval(() => setCurrentTime(Date.now()), 30_000);
+      interval = window.setInterval(() => setCurrentTime(Date.now()), 1_000);
     }, 0);
 
     return () => {
@@ -1352,41 +1352,48 @@ export default function ApplicationDetailPage() {
                     <h4 className={`text-sm font-bold ${headingTextClass}`}>Interview Screenshots</h4>
                     {application.screenshots && application.screenshots.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                        {application.screenshots.map((src, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setEnlargedScreenshot({ src, index: idx })}
-                            className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[#E2E8F0] dark:border-[#22324A] bg-[#0B1726] text-left cursor-pointer"
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={src}
-                              alt={`Interview screenshot ${idx + 1}`}
-                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                            />
-                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 py-2 flex items-end justify-between">
-                              <div>
-                                <div className="text-xs font-bold text-white">Screenshot {idx + 1}</div>
-                                <div className="text-[10px] text-slate-300">
-                                  {application.interviewEndedAt
-                                    ? new Date(application.interviewEndedAt).toLocaleDateString("en-US", {
-                                        month: "short",
-                                        day: "numeric",
-                                        year: "numeric",
-                                      })
-                                    : "Verified capture"}
+                        {application.screenshots.map((item, idx) => {
+                          const src = typeof item === "string" ? item : (item.imageUrl || item.image || "");
+                          const label = typeof item === "string" ? `Screenshot ${idx + 1}` : (item.label || `Screenshot ${idx + 1}`);
+                          const shotTime = typeof item === "string" ? "" : (item.timestamp || "");
+                          if (!src) return null;
+                          return (
+                            <button
+                              key={typeof item === "string" ? idx : (item.id || idx)}
+                              type="button"
+                              onClick={() => setEnlargedScreenshot({ src, index: idx })}
+                              className="group relative aspect-video w-full overflow-hidden rounded-xl border border-[#E2E8F0] dark:border-[#22324A] bg-[#0B1726] text-left cursor-pointer"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={src}
+                                alt={label}
+                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                              />
+                              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 py-2 flex items-end justify-between">
+                                <div>
+                                  <div className="text-xs font-bold text-white">{label}</div>
+                                  <div className="text-[10px] text-slate-300">
+                                    {shotTime ||
+                                      (application.interviewEndedAt
+                                        ? new Date(application.interviewEndedAt).toLocaleDateString("en-US", {
+                                            month: "short",
+                                            day: "numeric",
+                                            year: "numeric",
+                                          })
+                                        : "Verified capture")}
+                                  </div>
                                 </div>
+                                <span className="text-white/90 bg-black/40 rounded-full p-1">
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <circle cx="11" cy="11" r="7" />
+                                    <path strokeLinecap="round" d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
+                                  </svg>
+                                </span>
                               </div>
-                              <span className="text-white/90 bg-black/40 rounded-full p-1">
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                  <circle cx="11" cy="11" r="7" />
-                                  <path strokeLinecap="round" d="M21 21l-4.35-4.35M11 8v6M8 11h6" />
-                                </svg>
-                              </span>
-                            </div>
-                          </button>
-                        ))}
+                            </button>
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className={`rounded-xl border p-4 text-xs ${isDark ? "border-[#22324A] bg-[#0F1F33]/30" : "border-[#E2E8F0] bg-[#F8FAFC]"} ${subTextClass}`}>
@@ -1929,7 +1936,10 @@ export default function ApplicationDetailPage() {
                 onClick={async () => {
                   setScheduleSaving(true);
                   try {
-                    const scheduledDateTime = `${scheduleDate} ${scheduleTime}`;
+                    const localDt = new Date(`${scheduleDate}T${scheduleTime}`);
+                    const scheduledDateTime = !Number.isNaN(localDt.getTime())
+                      ? localDt.toISOString()
+                      : `${scheduleDate} ${scheduleTime}`;
                     await authenticatedFetch(`/api/applications/${application.id}/schedule-interview/`, {
                       method: "POST",
                       body: JSON.stringify({
