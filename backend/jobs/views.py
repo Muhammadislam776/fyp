@@ -396,6 +396,15 @@ class CandidateApplicationListCreateView(APIView):
             except Exception as e:
                 logger.warning(f"Could not read uploaded resume bytes: {e}")
 
+        import time as _time
+        _pipeline_start = _time.perf_counter()
+        print("\n" + "=" * 72, flush=True)
+        print(f"[1/5] APPLICATION RECEIVED -> {job.title} ({job.company})", flush=True)
+        print(f"      Candidate : {name} <{email}>", flush=True)
+        print(f"      Location  : {location} | Language: {interview_language}", flush=True)
+        print(f"      CV File   : {resume_name} ({len(resume_bytes) if resume_bytes else 0} bytes)", flush=True)
+        print("[2/5] CV PARSER -> Extracting text from uploaded resume...", flush=True)
+
         # Extract real text from uploaded resume (PDF via pdfplumber, Word via python-docx)
         resume_text = ""
         if resume_bytes:
@@ -405,6 +414,8 @@ class CandidateApplicationListCreateView(APIView):
                 resume_text = extract_resume_text(resume_stream)
             except Exception as e:
                 logger.warning(f"Resume text extraction failed: {e}")
+        print(f"      Extracted : {len(resume_text)} characters from CV", flush=True)
+        print("[3/5] GEMINI AI EVALUATION -> Scoring skills, experience & education...", flush=True)
 
         # AI Analysis and Matching Logic powered by Gemini API
         job_data = {
@@ -493,25 +504,45 @@ class CandidateApplicationListCreateView(APIView):
             },
         }
 
-        interview_questions = []
-        if interview_eligible:
-            question_profile = {
-                key: parsed_profile[key]
-                for key in ("skills", "languages", "experience", "education", "work_experience", "education_history", "projects")
-                if parsed_profile.get(key)
-            }
-            interview_questions = (
-                [
-                    str(question).strip()
-                    for question in job_data["interview_questions"]
-                    if str(question).strip()
-                ][:12]
-                if job_data["interview_questions"]
-                else generate_interview_questions(
-                    job_data,
-                    candidate_profile=question_profile,
-                )
+        print(
+            f"      Scoring   : method={gemini_result.get('scoring_method', 'unknown')} | "
+            f"Skills={skills_match_score}% | Exp={experience_match_score}% | Edu={education_match_score}% | "
+            f"Overall={match_score}%",
+            flush=True,
+        )
+        print(f"      Matched   : {matched if matched else 'None'}", flush=True)
+        print(f"      Missing   : {missing if missing else 'None'}", flush=True)
+        print(f"      Decision  : {recommendation} | {eligibility}", flush=True)
+
+        question_profile = {
+            key: parsed_profile[key]
+            for key in ("skills", "languages", "experience", "education", "work_experience", "education_history", "projects")
+            if parsed_profile.get(key)
+        }
+        has_recruiter_questions = bool(
+            [str(q).strip() for q in (job_data.get("interview_questions") or []) if str(q).strip()]
+        )
+        print("[4/5] INTERVIEW QUESTIONS -> Resolving interview question set...", flush=True)
+        if has_recruiter_questions:
+            interview_questions = [
+                str(question).strip()
+                for question in job_data["interview_questions"]
+                if str(question).strip()
+            ][:12]
+            print(
+                f"      Source    : Recruiter Custom Questions (High Priority — {len(interview_questions)} questions)",
+                flush=True,
             )
+        else:
+            print("      Source    : Gemini AI Auto-Generation (generating tailored questions)...", flush=True)
+            interview_questions = generate_interview_questions(
+                job_data,
+                candidate_profile=question_profile,
+            )
+            print(f"      Generated : {len(interview_questions)} AI interview questions", flush=True)
+
+        for idx, q_text in enumerate(interview_questions, start=1):
+            print(f"        Q{idx}. {q_text}", flush=True)
 
         logger.info(
             "Resume match job=%s method=%s score=round(0.40*%d + 0.35*%d + 0.25*%d)=%d "
@@ -617,6 +648,14 @@ class CandidateApplicationListCreateView(APIView):
             screenshots=[],
             transcript=[],
         )
+
+        _elapsed = _time.perf_counter() - _pipeline_start
+        print(
+            f"[5/5] SAVED -> App ID={app.id} | R2 Key={resume_r2_key or 'local'} | "
+            f"Status={app.status} | Completed in {_elapsed:.2f}s",
+            flush=True,
+        )
+        print("=" * 72 + "\n", flush=True)
 
         serializer = CandidateApplicationSerializer(app)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

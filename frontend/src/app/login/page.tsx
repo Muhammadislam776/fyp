@@ -24,6 +24,7 @@ export default function LoginPage() {
   const [portal] = useState<PortalType>("recruiter");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() =>
@@ -101,7 +102,209 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen w-full bg-[#F3ECE9] flex items-center justify-center p-3 sm:p-5 lg:p-6 antialiased">
+    <main className="min-h-screen w-full bg-[#F3ECE9] antialiased">
+      {/* ── Mobile Screen Layout (< lg) ── */}
+      <div className="flex min-h-screen flex-col lg:hidden bg-[#234E4B]">
+        {/* Mobile Top Dark Teal Hero */}
+        <section className="relative px-5 pt-6 pb-10 text-[#F3ECE9] overflow-hidden">
+          <div className="pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full border border-white/10" />
+          <div className="pointer-events-none absolute top-14 -right-6 h-24 w-24 rounded-full bg-white/5" />
+
+          {/* Top Bar: Logo + Version Pill */}
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <SmartHireLogo size="sm" theme="dark" />
+            <span className="rounded-full border border-white/25 bg-white/10 px-3.5 py-1 text-xs font-medium text-[#F3ECE9]">
+              v3.0
+            </span>
+          </div>
+
+          {/* Title & Subtitle */}
+          <div className="relative z-10 mt-6 space-y-2">
+            <h1 className="text-[32px] font-extrabold tracking-tight text-white leading-tight">
+              Welcome{" "}
+              <span className="font-serif italic font-normal text-[#EC6745]">
+                back!
+              </span>
+            </h1>
+            <p className="text-sm text-[#F3ECE9]/85 leading-relaxed max-w-xs">
+              Sign in to continue your AI Interview journey with SmartHire.
+            </p>
+          </div>
+
+          {/* 3 Feature Pills */}
+          <div className="relative z-10 mt-5 flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#F3ECE9]">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8" />
+              </svg>
+              <span>AI interviews</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#F3ECE9]">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M18 20V10M12 20V4M6 20v-6" />
+              </svg>
+              <span>Live results</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#F3ECE9]">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>Secure</span>
+            </span>
+          </div>
+        </section>
+
+        {/* Mobile Bottom Warm Ivory Sheet */}
+        <section className="-mt-4 flex-1 rounded-t-[28px] bg-[#F3ECE9] px-5 pt-6 pb-8 shadow-[0_-10px_30px_rgba(11,23,38,0.12)] flex flex-col justify-between">
+          <div className="mx-auto w-full max-w-[430px] space-y-4">
+            {/* Continue with Google */}
+            <button
+              type="button"
+              onClick={() =>
+                void loginWithProvider("google").catch(() =>
+                  setError("Unable to start Google sign-in. Please try again.")
+                )
+              }
+              className="w-full rounded-xl border border-[#DDD0CB] bg-white hover:bg-[#FAF6F4] text-[#234E4B] py-3 px-4 text-sm font-semibold flex items-center justify-center gap-2.5 shadow-xs transition cursor-pointer"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+              </svg>
+              <span>Continue with Google</span>
+            </button>
+
+            {/* Divider */}
+            <div className="relative flex items-center justify-center py-1">
+              <div className="w-full border-t border-[#DDD0CB]" />
+              <span className="absolute bg-[#F3ECE9] px-3 text-[10px] font-bold tracking-widest text-[#5A827F] uppercase">
+                OR CONTINUE WITH EMAIL
+              </span>
+            </div>
+
+            {error && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700 font-medium">
+                {error}
+              </div>
+            )}
+            {success && (
+              <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 font-medium">
+                {success}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="mobile-login-email" className="mb-1.5 block text-xs font-bold text-[#234E4B]">
+                  Email <span className="text-[#EC6745]">*</span>
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5A827F]">
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                  </span>
+                  <input
+                    id="mobile-login-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="john.doe@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[#DDD0CB] bg-white pl-10 pr-4 py-3 text-sm text-[#234E4B] placeholder:text-[#5A827F]/60 outline-none transition focus:border-[#234E4B]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="mobile-login-password" className="mb-1.5 block text-xs font-bold text-[#234E4B]">
+                  Password <span className="text-[#EC6745]">*</span>
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5A827F]">
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M7 11V7a5 5 0 0110 0v4" />
+                    </svg>
+                  </span>
+                  <input
+                    id="mobile-login-password"
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[#DDD0CB] bg-white pl-10 pr-10 py-3 text-sm text-[#234E4B] placeholder:text-[#5A827F]/60 outline-none transition focus:border-[#234E4B]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5A827F] hover:text-[#234E4B] cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5 text-xs">
+                <label className="flex items-center gap-2 cursor-pointer text-[#3E6B68]">
+                  <input
+                    type="checkbox"
+                    checked={keepSignedIn}
+                    onChange={(e) => setKeepSignedIn(e.target.checked)}
+                    className="h-4 w-4 rounded border-[#C9B8B1] accent-[#234E4B]"
+                  />
+                  <span>Remember me</span>
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="font-semibold text-[#234E4B] underline hover:text-[#EC6745] transition"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-xl bg-[#EC6745] hover:bg-[#D95636] active:scale-[0.99] text-white py-3.5 px-4 text-base font-bold shadow-sm transition cursor-pointer disabled:opacity-60"
+              >
+                {loading ? "Signing in..." : "Sign in to SmartHire →"}
+              </button>
+            </form>
+          </div>
+
+          <div className="mx-auto w-full max-w-[430px] pt-8 space-y-2.5 text-center">
+            <p className="text-xs text-[#3E6B68]">
+              Don&apos;t have an account?{" "}
+              <Link href="/" className="font-bold text-[#234E4B] underline">
+                Sign up for SmartHire
+              </Link>
+            </p>
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#5A827F]">
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 11V7a5 5 0 0110 0v4" />
+              </svg>
+              <span>Secured with enterprise-grade encryption</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* ── Desktop Screen Layout (lg+) ── */}
+      <div className="hidden lg:flex min-h-screen w-full items-center justify-center p-5 lg:p-6">
       {/* Outer Login Card */}
       <div className="w-full max-w-[1080px] bg-[#FAF6F4] rounded-2xl sm:rounded-[24px] shadow-[0_20px_60px_rgba(35,78,75,0.1)] border border-[#DDD0CB] overflow-hidden my-auto">
 
@@ -368,6 +571,7 @@ export default function LoginPage() {
           </section>
 
         </div>
+      </div>
       </div>
     </main>
   );
