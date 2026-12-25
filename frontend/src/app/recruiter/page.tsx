@@ -6,6 +6,7 @@ import { CandidateProfile, JobOpening, CandidateApplication } from "@/lib/interv
 import AuthGuard from "@/components/AuthGuard";
 import SmartHireLogo from "@/components/SmartHireLogo";
 import ApplicationReviewWorkspace from "@/components/ApplicationReviewWorkspace";
+import SocialShareModal from "@/components/SocialShareModal";
 import { authenticatedFetch, clearAuthData } from "@/lib/auth";
 
 function toLocalDateTimeValue(date: Date) {
@@ -831,6 +832,7 @@ export default function RecruiterDashboard() {
   const [newProfileLocation, setNewProfileLocation] = useState("");
   const [newProfileResume, setNewProfileResume] = useState<File | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState<CandidateApplication | null>(null);
+  const [shareJobTarget, setShareJobTarget] = useState<JobOpening | null>(null);
   const [previewedScreenshot, setPreviewedScreenshot] = useState<{ url: string; label: string } | null>(null);
   const [candidateDetailTab, setCandidateDetailTab] = useState<"analysis" | "details" | "job" | "results">("analysis");
   const [candidateSearch, setCandidateSearch] = useState("");
@@ -1083,7 +1085,13 @@ export default function RecruiterDashboard() {
       });
 
       if (!res.ok) {
-        setFormError(`Interview could not be scheduled (${res.status}). Please try again.`);
+        const errBody = await res.json().catch(() => ({}));
+        const errDetail = errBody?.error || errBody?.detail || "";
+        setFormError(
+          errDetail
+            ? `${errDetail} (${res.status})`
+            : `Interview could not be scheduled (${res.status}). Please try again.`
+        );
         return;
       }
       const responseData: { application?: CandidateApplication } = await res.json();
@@ -1216,7 +1224,8 @@ export default function RecruiterDashboard() {
 
   const pendingApplications = candidates.filter((candidate) =>
     !candidate.recruiterApprovedInterview &&
-    !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(candidate.status || "")
+    (candidate.matchScore ?? 0) > 50 &&
+    !["Not Eligible", "Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(candidate.status || "")
   );
   const filteredCandidates = candidates.filter((candidate) => {
     const search = candidateSearch.toLowerCase();
@@ -2119,6 +2128,13 @@ export default function RecruiterDashboard() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => setShareJobTarget(job)}
+                            className="rounded-lg border border-[#234E4B]/30 bg-[#F3ECE9] px-2.5 py-1.5 font-semibold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition cursor-pointer dark:border-teal-700 dark:bg-slate-700 dark:text-teal-200"
+                          >
+                            Share
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => setSelectedJobAnalyticsJob(job)}
                             className="rounded-lg bg-blue-50 px-2.5 py-1.5 font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
                           >
@@ -2286,39 +2302,19 @@ export default function RecruiterDashboard() {
                           <p className="text-xs text-slate-500">{candidate.appliedJobTitle || "Position not available"} · {candidate.matchScore ?? 0}% match · {candidate.recommendation || "No recommendation"}</p>
                         </div>
                         <div className="flex flex-wrap gap-2 items-center">
-                          {(candidate.matchScore ?? 0) <= 50 ? (
-                            <span className="rounded-lg bg-rose-100 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                              Not Eligible (≤50%)
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={isSubmitting}
-                              onClick={() => void handleInterviewDecision(candidate, "approve")}
-                              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                            >
-                              Approve interview
-                            </button>
-                          )}
-                          {(candidate.recommendation || "").toLowerCase().includes("not recommended") && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedCandidate(candidate);
-                                setScheduleSuccessMsg("");
-                                setScheduleDateTime(toLocalDateTimeValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
-                                setIsConductAnywayOpen(true);
-                              }}
-                              className="rounded-lg border border-amber-500 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300"
-                            >
-                              Conduct anyway
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => void handleInterviewDecision(candidate, "approve")}
+                            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            Approve interview
+                          </button>
                           <button
                             type="button"
                             disabled={isSubmitting}
                             onClick={() => void handleInterviewDecision(candidate, "decline")}
-                            className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300"
+                            className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50 dark:border-rose-800 dark:text-rose-300 cursor-pointer"
                           >
                             Decline
                           </button>
@@ -2992,6 +2988,10 @@ export default function RecruiterDashboard() {
         )}
 
         {/* Screenshot Lightbox Preview */}
+        {shareJobTarget && (
+          <SocialShareModal job={shareJobTarget} onClose={() => setShareJobTarget(null)} />
+        )}
+
         {previewedScreenshot && (
           <div
             className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/90 p-4"

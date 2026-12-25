@@ -80,6 +80,7 @@ from .gemini_service import (
     analyze_resume_and_match,
     evaluate_interview_answers,
     generate_interview_questions,
+    generate_job_social_share_content,
     respond_to_interview_message,
 )
 from .resume_parser import extract_resume_text
@@ -584,11 +585,30 @@ class CandidateApplicationListCreateView(APIView):
             {"step": "Application Submitted", "date": now_str, "completed": True},
             {"step": "Resume Screened (AI)", "date": now_str, "completed": True},
         ]
-        timeline.append({
-            "step": "Pending Recruiter Interview Decision",
-            "date": now_str,
-            "completed": False,
-        })
+        if match_score <= 50:
+            initial_status = "Not Eligible"
+            initial_approved = False
+            timeline.append({
+                "step": "Not Eligible for Interview (Not Recommended)",
+                "date": now_str,
+                "completed": True,
+            })
+        elif match_score <= 65:
+            initial_status = "Pending Interview Approval"
+            initial_approved = False
+            timeline.append({
+                "step": "Pending Recruiter Interview Decision",
+                "date": now_str,
+                "completed": False,
+            })
+        else:
+            initial_status = "Interview Approved"
+            initial_approved = True
+            timeline.append({
+                "step": f"Interview Approved Automatically ({recommendation})",
+                "date": now_str,
+                "completed": True,
+            })
 
         # Cloudflare R2 Upload for Resume File (PDF / Word)
         resume_r2_key = ""
@@ -636,7 +656,8 @@ class CandidateApplicationListCreateView(APIView):
             experience_match_score=experience_match_score,
             education_match_score=education_match_score,
             recommendation=recommendation,
-            status="Pending Interview Approval",
+            status=initial_status,
+            recruiter_approved_interview=initial_approved,
             overall_score=0,
             skills_matched=matched,
             skills_missing=missing,
@@ -863,7 +884,13 @@ class ScheduleInterviewView(APIView):
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if app.status in ["Interview Declined", "Rejected"]:
+        if (app.match_score or 0) <= 50:
+            return Response(
+                {"error": "Candidates with an overall match score of 50% or below are Not Recommended and cannot be interviewed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if app.status in ["Interview Declined", "Rejected", "Not Eligible"]:
             return Response(
                 {"error": "This application has been declined and cannot be scheduled."},
                 status=status.HTTP_409_CONFLICT,
@@ -920,7 +947,13 @@ class ScheduleInterviewView(APIView):
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if app.status in ["Interview Declined", "Rejected"]:
+        if (app.match_score or 0) <= 50:
+            return Response(
+                {"error": "Candidates with an overall match score of 50% or below are Not Recommended and cannot be interviewed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if app.status in ["Interview Declined", "Rejected", "Not Eligible"]:
             return Response(
                 {"error": "This application has been declined and cannot be scheduled."},
                 status=status.HTTP_409_CONFLICT,
@@ -1428,7 +1461,13 @@ def _resolve_candidate_application_for_interview(request, app_id: str, require_a
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        if app.status in ["Interview Declined", "Rejected"]:
+        if (app.match_score or 0) <= 50:
+            return Response(
+                {"error": "Candidates with an overall match score of 50% or below are Not Recommended and cannot be interviewed."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if app.status in ["Interview Declined", "Rejected", "Not Eligible"]:
             return None, Response(
                 {"detail": "This interview has been declined and cannot be started."},
                 status=status.HTTP_409_CONFLICT,
@@ -1896,6 +1935,35 @@ class CountryListView(APIView):
         return resp
 
 
+class JobSocialShareView(APIView):
+    permission_classes = [IsApprovedRecruiter]
+
+    def post(self, request, pk):
+        try:
+            job = JobOpening.objects.get(id=pk)
+        except JobOpening.DoesNotExist:
+            return Response({"error": "Job opening not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        job_data = {
+            "title": job.title,
+            "company": job.company,
+            "location": job.location,
+            "work_mode": job.work_mode,
+            "employment_type": job.employment_type,
+            "experience": job.experience,
+            "technical_skills": job.technical_skills or [],
+            "required_qualifications": job.required_qualifications or [],
+            "description": job.description or "",
+        }
+        share_payload = generate_job_social_share_content(job_data)
+        return Response({
+            "job_id": job.id,
+            "title": job.title,
+            "company": job.company,
+            **share_payload,
+        })
+
+
 class CountryCityListView(APIView):
     """Read-only paginated endpoint for cities belonging to a specific country."""
 
@@ -1973,6 +2041,35 @@ class CountryCityListView(APIView):
         )
         resp["Cache-Control"] = "public, max-age=86400"
         return resp
+
+
+class JobSocialShareView(APIView):
+    permission_classes = [IsApprovedRecruiter]
+
+    def post(self, request, pk):
+        try:
+            job = JobOpening.objects.get(id=pk)
+        except JobOpening.DoesNotExist:
+            return Response({"error": "Job opening not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        job_data = {
+            "title": job.title,
+            "company": job.company,
+            "location": job.location,
+            "work_mode": job.work_mode,
+            "employment_type": job.employment_type,
+            "experience": job.experience,
+            "technical_skills": job.technical_skills or [],
+            "required_qualifications": job.required_qualifications or [],
+            "description": job.description or "",
+        }
+        share_payload = generate_job_social_share_content(job_data)
+        return Response({
+            "job_id": job.id,
+            "title": job.title,
+            "company": job.company,
+            **share_payload,
+        })
 
 
 

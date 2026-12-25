@@ -1271,26 +1271,11 @@ export default function ApplicationReviewWorkspace({
                   </button>
                 )}
               </div>
-            ) : matchScore <= 50 ? (
+            ) : matchScore <= 50 || candidate.status === "Not Eligible" ? (
               <div className="space-y-2.5">
                 <div className="p-3.5 rounded-xl border bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold">
-                  Not Eligible (Score ≤ 50% — candidate cannot interview unless overridden)
+                  Not Recommended (Score ≤ 50%) — Candidate is not eligible and no interview will be conducted.
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onConductAnyway(candidate)}
-                  className="w-full py-2.5 px-4 rounded-xl border border-amber-400 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs font-semibold cursor-pointer transition"
-                >
-                  Conduct Interview Anyway
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => onDecline(candidate)}
-                  className="w-full py-2 px-4 rounded-xl border border-rose-300 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-semibold disabled:opacity-50 cursor-pointer transition"
-                >
-                  Decline Application
-                </button>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -1302,15 +1287,6 @@ export default function ApplicationReviewWorkspace({
                 >
                   Approve & Schedule Interview
                 </button>
-                {(candidate.recommendation || "").toLowerCase().includes("not recommended") && (
-                  <button
-                    type="button"
-                    onClick={() => onConductAnyway(candidate)}
-                    className="w-full py-2 px-4 rounded-xl border border-amber-400 text-amber-800 hover:bg-amber-50 text-xs font-semibold cursor-pointer transition"
-                  >
-                    Conduct Interview Anyway
-                  </button>
-                )}
                 <button
                   type="button"
                   disabled={isSubmitting}

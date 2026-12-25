@@ -199,10 +199,6 @@ export default function AdminOverviewPage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               System Administration
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#0284c7] border border-blue-200/80 dark:bg-blue-950/40 dark:border-blue-900/60 dark:text-blue-300 shadow-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#0284c7]" />
-              Platform Control Hub
-            </span>
           </div>
 
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -212,14 +208,18 @@ export default function AdminOverviewPage() {
 
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Real-time Heartbeat */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs shadow-xs">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
-            <span>System Live</span>
-          </div>
+          <Link
+            href="/admin/reports"
+            className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-[#234E4B] hover:bg-[#193B39] rounded-xl transition shadow-xs"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+            <span>Generate Reports</span>
+          </Link>
 
           {/* Refresh Button */}
           <button
@@ -305,8 +305,10 @@ export default function AdminOverviewPage() {
                 <AnimatedCount value={stats.total_recruiters} />
               </p>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-[#0284c7] flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
-              🏢
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#234E4B] dark:text-[#4FB3AD] flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+              </svg>
             </div>
           </div>
 
@@ -336,8 +338,13 @@ export default function AdminOverviewPage() {
                 <AnimatedCount value={stats.total_candidates} />
               </p>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
-              👥
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#234E4B] dark:text-[#4FB3AD] flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
             </div>
           </div>
 
@@ -365,8 +372,11 @@ export default function AdminOverviewPage() {
                 <AnimatedCount value={stats.total_jobs} />
               </p>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
-              💼
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#234E4B] dark:text-[#4FB3AD] flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+              </svg>
             </div>
           </div>
 
@@ -396,8 +406,12 @@ export default function AdminOverviewPage() {
                 <AnimatedCount value={stats.total_applications} />
               </p>
             </div>
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 flex items-center justify-center text-xl shadow-xs group-hover:scale-110 transition">
-              📋
+            <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#234E4B] dark:text-[#4FB3AD] flex items-center justify-center shadow-xs group-hover:scale-105 transition">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                <rect x="9" y="3" width="6" height="4" rx="1" />
+                <path d="M9 12h6M9 16h6" />
+              </svg>
             </div>
           </div>
 
@@ -525,8 +539,11 @@ export default function AdminOverviewPage() {
         <div className="lg:col-span-5 bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700/80 shadow-xs p-6 flex flex-col justify-between">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/60 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center font-bold">
-                ⚡
+              <div className="w-9 h-9 rounded-xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#234E4B] dark:text-[#4FB3AD] flex items-center justify-center">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M3 17l6-6 4 4 8-8" />
+                  <path d="M17 7h4v4" />
+                </svg>
               </div>
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -725,63 +742,6 @@ export default function AdminOverviewPage() {
             ))}
           </div>
         </div>
-      </div>
-
-      {/* ── System Portal Quick Access Hub ── */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link
-          href="/admin/jobs"
-          className="p-5 rounded-3xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 shadow-xs hover:border-[#0284c7] hover:shadow-md transition-all duration-300 group"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-[#0284c7] flex items-center justify-center font-bold text-xl mb-3 shadow-xs group-hover:scale-105 transition">
-            💼
-          </div>
-          <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-[#0284c7] transition text-sm">
-            Job Openings Management
-          </h4>
-          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-            Create, publish, and toggle hiring vacancies across employer client companies.
-          </p>
-          <span className="text-xs font-bold text-[#0284c7] mt-3 inline-flex items-center gap-1">
-            Open Job Manager →
-          </span>
-        </Link>
-
-        <Link
-          href="/admin/candidates"
-          className="p-5 rounded-3xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 shadow-xs hover:border-[#0284c7] hover:shadow-md transition-all duration-300 group"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 text-[#0B6E6E] dark:text-[#4FB3AD] flex items-center justify-center font-bold text-xl mb-3 shadow-xs group-hover:scale-105 transition">
-            👤
-          </div>
-          <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-[#0284c7] transition text-sm">
-            Candidate Profiles &amp; Resumes
-          </h4>
-          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-            Browse registered job seekers, evaluate candidate CVs, qualifications and career levels.
-          </p>
-          <span className="text-xs font-bold text-[#0284c7] mt-3 inline-flex items-center gap-1">
-            View Candidate Directory →
-          </span>
-        </Link>
-
-        <Link
-          href="/admin/settings"
-          className="p-5 rounded-3xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700/80 shadow-xs hover:border-[#0284c7] hover:shadow-md transition-all duration-300 group"
-        >
-          <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-900/30 text-amber-600 flex items-center justify-center font-bold text-xl mb-3 shadow-xs group-hover:scale-105 transition">
-            ⚙️
-          </div>
-          <h4 className="font-bold text-slate-900 dark:text-white group-hover:text-[#0284c7] transition text-sm">
-            Portal Settings &amp; Theme
-          </h4>
-          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-            Customize platform color palettes, custom mouse pointers, dark/light theme and system security.
-          </p>
-          <span className="text-xs font-bold text-[#0284c7] mt-3 inline-flex items-center gap-1">
-            Configure Settings →
-          </span>
-        </Link>
       </div>
     </div>
   );

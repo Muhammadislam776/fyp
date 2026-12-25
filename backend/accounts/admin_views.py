@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.core.mail import send_mail
 from django.utils import timezone
 from django.db.models import Count, Avg, Q
 from rest_framework import status
@@ -595,5 +597,40 @@ class AdminApplicationListView(APIView):
                 "interview_scheduled": interview_scheduled_all,
             },
             "applications": apps,
+        })
+
+
+class AdminRecruiterContactView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        try:
+            recruiter = User.objects.get(id=pk, role="recruiter")
+        except User.DoesNotExist:
+            return Response({"error": "Recruiter not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        subject = str(request.data.get("subject") or "").strip() or "Message from SmartHire Administration"
+        message = str(request.data.get("message") or "").strip()
+        if not message:
+            return Response({"error": "Message body is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None) or getattr(settings, "EMAIL_HOST_USER", "noreply@smarthire.local")
+        try:
+            send_mail(
+                subject=subject,
+                message=message,
+                from_email=from_email,
+                recipient_list=[recruiter.email],
+                fail_silently=False,
+            )
+        except Exception as exc:
+            return Response(
+                {"error": f"Email delivery failed: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response({
+            "message": f"Email sent to {recruiter.email}.",
+            "recipient": recruiter.email,
         })
 

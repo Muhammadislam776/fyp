@@ -27,6 +27,10 @@ export default function AdminRecruitersPage() {
   const [activeTab, setActiveTab] = useState(initialStatus);
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [toast, setToast] = useState<string>("");
+  const [contactTarget, setContactTarget] = useState<Recruiter | null>(null);
+  const [contactSubject, setContactSubject] = useState("Update from SmartHire Administration");
+  const [contactMessage, setContactMessage] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const fetchRecruiters = useCallback(async () => {
     setLoading(true);
@@ -85,6 +89,42 @@ export default function AdminRecruitersPage() {
     } catch {
       setToast("Failed to reject recruiter.");
     }
+  }
+
+  async function handleSendEmail() {
+    if (!contactTarget || !contactMessage.trim()) return;
+    setSendingEmail(true);
+    try {
+      const res = await authenticatedFetch(`/api/admin/recruiters/${contactTarget.id}/contact/`, {
+        method: "POST",
+        body: JSON.stringify({
+          subject: contactSubject.trim() || "Message from SmartHire Administration",
+          message: contactMessage.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setToast(`Email sent to ${contactTarget.email}.`);
+        setContactTarget(null);
+        setContactMessage("");
+      } else {
+        setToast(data?.error || "Could not send email via server. You can use Direct Email App below.");
+      }
+    } catch {
+      setToast("Could not reach email server.");
+    } finally {
+      setSendingEmail(false);
+    }
+  }
+
+  function openWhatsApp(recruiter: Recruiter, customText?: string) {
+    const digits = (recruiter.contact_number || "").replace(/[^\d]/g, "");
+    const text = encodeURIComponent(
+      customText?.trim() ||
+        `Hello ${recruiter.full_name}, this is SmartHire Administration regarding your recruiter account (${recruiter.company_name}).`
+    );
+    const url = digits ? `https://wa.me/${digits}?text=${text}` : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   const pendingCount = recruiters.filter((r) => r.recruiter_status === "pending").length;
@@ -252,21 +292,32 @@ export default function AdminRecruitersPage() {
                     )}
                   </div>
 
-                  {/* Approval Actions */}
-                  <div className="col-span-2 flex items-center justify-end gap-2">
+                  {/* Approval & Contact Actions */}
+                  <div className="col-span-2 flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContactTarget(recruiter);
+                        setContactSubject(`SmartHire Administration — ${recruiter.company_name}`);
+                        setContactMessage(`Hello ${recruiter.full_name},\n\n`);
+                      }}
+                      className="rounded-lg border border-[#234E4B]/30 bg-[#F3ECE9]/60 px-2.5 py-1.5 text-xs font-semibold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition cursor-pointer"
+                    >
+                      Message
+                    </button>
                     {isPending ? (
                       <>
                         <button
                           type="button"
                           onClick={() => void handleApprove(recruiter.id, recruiter.full_name)}
-                          className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition"
+                          className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition cursor-pointer"
                         >
                           Approve
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleReject(recruiter.id, recruiter.full_name)}
-                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition"
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition cursor-pointer"
                         >
                           Reject
                         </button>
@@ -275,15 +326,15 @@ export default function AdminRecruitersPage() {
                       <button
                         type="button"
                         onClick={() => void handleReject(recruiter.id, recruiter.full_name)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
                       >
-                        Revoke Access
+                        Revoke
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => void handleApprove(recruiter.id, recruiter.full_name)}
-                        className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition"
+                        className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition cursor-pointer"
                       >
                         Re-Approve
                       </button>
@@ -295,6 +346,86 @@ export default function AdminRecruitersPage() {
           </div>
         )}
       </div>
+
+      {/* Contact Recruiter Modal (Email & WhatsApp) */}
+      {contactTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setContactTarget(null);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Contact Recruiter</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {contactTarget.full_name} ({contactTarget.company_name}) · {contactTarget.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContactTarget(null)}
+                className="rounded-lg px-2.5 py-1 text-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Email Subject</label>
+                <input
+                  type="text"
+                  value={contactSubject}
+                  onChange={(e) => setContactSubject(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs text-slate-800 outline-none focus:border-[#234E4B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Message</label>
+                <textarea
+                  rows={4}
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
+                  placeholder="Write your message for this recruiter..."
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 outline-none focus:border-[#234E4B]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openWhatsApp(contactTarget, contactMessage)}
+                  className="rounded-xl bg-[#16A34A] hover:bg-[#15803D] px-3.5 py-2 text-xs font-bold text-white transition cursor-pointer"
+                >
+                  Message on WhatsApp
+                </button>
+                <a
+                  href={`mailto:${contactTarget.email}?subject=${encodeURIComponent(contactSubject)}&body=${encodeURIComponent(contactMessage)}`}
+                  className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+                >
+                  Open Mail App
+                </a>
+              </div>
+
+              <button
+                type="button"
+                disabled={sendingEmail || !contactMessage.trim()}
+                onClick={() => void handleSendEmail()}
+                className="rounded-xl bg-[#234E4B] hover:bg-[#193B39] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 transition cursor-pointer"
+              >
+                {sendingEmail ? "Sending..." : "Send Email"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

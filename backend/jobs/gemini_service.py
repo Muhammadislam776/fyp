@@ -1056,3 +1056,69 @@ Return strictly valid JSON only:
         "response_count": len(substantive_answers),
         "evaluated_by": "Sophia Vance (Evaluation Engine)",
     }
+
+
+def generate_job_social_share_content(job_data: dict) -> dict:
+    """
+    Generate a concise social-media-ready job post description, key requirements,
+    and hashtags for sharing a job opening on LinkedIn, Facebook, X, or WhatsApp.
+    """
+    title = str(job_data.get("title") or "Open Position").strip()
+    company = str(job_data.get("company") or "SmartHire").strip()
+    location = str(job_data.get("location") or "Remote").strip()
+    work_mode = str(job_data.get("work_mode") or "Remote").strip()
+    employment_type = str(job_data.get("employment_type") or "Full Time").strip()
+    experience = str(job_data.get("experience") or "Entry Level").strip()
+    skills = [str(s).strip() for s in (job_data.get("technical_skills") or []) if str(s).strip()]
+    req_quals = [str(q).strip() for q in (job_data.get("required_qualifications") or []) if str(q).strip()]
+    description = str(job_data.get("description") or "").strip()
+
+    fallback_reqs = (skills[:4] if skills else []) or (req_quals[:4] if req_quals else [
+        f"{experience} experience in a related domain",
+        "Strong problem-solving and communication skills",
+        "Ability to collaborate in a fast-paced team",
+    ])
+    fallback = {
+        "summary": (
+            f"We're hiring a {title} at {company} ({location} · {work_mode} · {employment_type}). "
+            f"Join our team to work on impactful projects and grow your career!"
+        ),
+        "requirements": fallback_reqs,
+        "hashtags": [
+            "#Hiring",
+            f"#{title.replace(' ', '').replace('&', '')[:24] or 'Careers'}",
+            f"#{work_mode.replace(' ', '') or 'Remote'}",
+            "#SmartHire",
+        ],
+    }
+
+    prompt = (
+        "You are a professional technical recruiter writing a concise social media job post.\n"
+        f"Job Title: {title}\n"
+        f"Company: {company}\n"
+        f"Location: {location} ({work_mode}, {employment_type})\n"
+        f"Experience Level: {experience}\n"
+        f"Technical Skills: {', '.join(skills) if skills else 'Not specified'}\n"
+        f"Required Qualifications: {', '.join(req_quals[:4]) if req_quals else 'Not specified'}\n"
+        f"Description: {description[:600]}\n\n"
+        "Return ONLY valid JSON with keys:\n"
+        '- "summary": 2 short punchy sentences introducing the role and inviting candidates to apply.\n'
+        '- "requirements": array of 3 to 5 concise bullet strings (each under 80 chars).\n'
+        '- "hashtags": array of 3 to 4 relevant hashtags starting with #.\n'
+    )
+    try:
+        raw = _call_gemini(prompt)
+        parsed = _parse_gemini_json(raw) if raw else {}
+        summary = str(parsed.get("summary") or "").strip()
+        reqs = parsed.get("requirements")
+        tags = parsed.get("hashtags")
+        if summary and isinstance(reqs, list) and len(reqs) > 0:
+            return {
+                "summary": summary,
+                "requirements": [str(r).strip() for r in reqs if str(r).strip()][:5],
+                "hashtags": [str(t).strip() for t in (tags or fallback["hashtags"]) if str(t).strip()][:5],
+            }
+    except Exception as exc:
+        logger.warning("Social share Gemini generation fallback used: %s", exc)
+
+    return fallback

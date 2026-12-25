@@ -31,12 +31,14 @@ from .views import (
     InterviewStatusView,
     CountryListView,
     CountryCityListView,
+    JobSocialShareView,
 )
 
 urlpatterns = [
     path("recruiter/analytics/", RecruiterDashboardAnalyticsView.as_view(), name="recruiter_analytics"),
     path("jobs/", JobOpeningListCreateView.as_view(), name="job_list_create"),
     path("jobs/<str:id>/", JobOpeningDetailView.as_view(), name="job_detail"),
+    path("jobs/<str:pk>/social-share/", JobSocialShareView.as_view(), name="job_social_share"),
     path("applications/", CandidateApplicationListCreateView.as_view(), name="application_list_create"),
     path("applications/<str:id>/", CandidateApplicationDetailView.as_view(), name="application_detail"),
     path("applications/<str:pk>/interview/session/", CandidateInterviewSessionView.as_view(), name="interview_session"),

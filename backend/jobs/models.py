@@ -1043,21 +1043,24 @@ class CandidateApplication(models.Model):
     @property
     def can_schedule_interview(self) -> bool:
         """
-        Candidates may schedule/access an interview when a recruiter has approved it
-        (including "Conduct Interview Anyway" overrides for <= 50% scores) and it is not terminal.
+        Tiered interview eligibility:
+        - <= 50 (Not Recommended): Never eligible for interview.
+        - 51..65 (Conditional / Optional): Eligible only after recruiter approval.
+        - 66..100 (Recommended / Highly Recommended): Directly eligible for interview.
         """
+        if (self.match_score or 0) <= 50:
+            return False
         if self.status in [
+            "Not Eligible",
             "Interview Completed",
             "Interview In Progress",
             "Interview Declined",
             "Rejected",
         ]:
             return False
-        if self.recruiter_approved_interview:
+        if (self.match_score or 0) >= 66:
             return True
-        if (self.match_score or 0) <= 50:
-            return False
-        return False
+        return bool(self.recruiter_approved_interview)
 
 
 class InterviewAnswer(models.Model):
