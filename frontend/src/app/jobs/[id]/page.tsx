@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -6,6 +7,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  "use cache";
   const { id } = await params;
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -14,9 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   let description = "Explore this opportunity and apply with AI-powered screening on SmartHire.";
 
   try {
-    const res = await fetch(`${apiUrl}/api/jobs/${encodeURIComponent(id)}/`, {
-      next: { revalidate: 60 },
-    });
+    const res = await fetch(`${apiUrl}/api/jobs/${encodeURIComponent(id)}/`);
     if (res.ok) {
       const job = await res.json();
       title = `We're Hiring: ${job.title} at ${job.company || "SmartHire"}`;
@@ -57,7 +57,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function PublicJobShareRedirectPage({ params }: Props) {
+async function RedirectToJob({ params }: Props) {
   const { id } = await params;
   redirect(`/candidate/jobs/${encodeURIComponent(id)}`);
+  return null;
+}
+
+export default function PublicJobShareRedirectPage({ params }: Props) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F3ECE9]" />}>
+      <RedirectToJob params={params} />
+    </Suspense>
+  );
 }
