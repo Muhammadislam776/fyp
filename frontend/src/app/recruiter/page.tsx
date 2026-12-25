@@ -2135,7 +2135,13 @@ export default function RecruiterDashboard() {
 
                       <div className="mt-5 border-t border-[#EAE0DC] dark:border-slate-700/80 pt-3.5">
                         <div className="flex items-center justify-between text-[11px] text-[#5A827F] dark:text-slate-400 mb-3">
-                          <span>Posted {job.postedDate || "Recently"}</span>
+                          <span>
+                            {job.postedDate
+                              ? job.postedDate.toLowerCase().startsWith("posted")
+                                ? job.postedDate
+                                : `Posted ${job.postedDate}`
+                              : "Posted recently"}
+                          </span>
                           <span className="font-semibold text-[#234E4B] dark:text-slate-300">
                             {applicantCount} {applicantCount === 1 ? "applicant" : "applicants"}
                           </span>
@@ -2160,19 +2166,18 @@ export default function RecruiterDashboard() {
                             <button
                               type="button"
                               onClick={() => setSelectedJobAnalyticsJob(job)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F4F3] px-3 py-1.5 font-bold text-[#0B6E6E] hover:bg-[#0B6E6E] hover:text-white transition-all duration-200 cursor-pointer dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-600 dark:hover:text-white"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F4F3] px-3 py-1.5 font-bold text-[#0B6E6E] hover:bg-[#0B6E6E] hover:text-white transition-all duration-200 cursor-pointer whitespace-nowrap dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-600 dark:hover:text-white"
                             >
-                              <span>Dashboard · {applicantCount}</span>
+                              <span>Dashboard</span>
                             </button>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => setSelectedJob(job)}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 font-bold text-[#EC6745] hover:text-[#D95636] group-hover:translate-x-0.5 transition-all cursor-pointer"
+                            className="inline-flex items-center px-2.5 py-1.5 font-bold text-[#EC6745] hover:text-[#D95636] transition-all cursor-pointer"
                           >
                             <span>Details</span>
-                            <span>→</span>
                           </button>
                         </div>
                       </div>
