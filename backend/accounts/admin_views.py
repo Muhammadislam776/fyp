@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 from .permissions import IsAdmin
-from .models import RecruiterProfile, CandidateProfile
+from .models import RecruiterProfile, CandidateProfile, PlatformScoringConfig
 from jobs.models import JobOpening, CandidateApplication
 
 User = get_user_model()
@@ -353,8 +353,8 @@ class AdminCandidateListView(APIView):
 
             cand_data = {
                 "id": u.id,
-                "full_name": app_profile.get("name") or (app.name if app else "") or u.full_name or u.email.split("@")[0],
-                "email": app_profile.get("email") or (app.email if app else "") or u.email,
+                "full_name": u.full_name or app_profile.get("name") or (app.name if app else "") or u.email.split("@")[0],
+                "email": u.email,
                 "phone": phone,
                 "location": location,
                 "education": app_education.get("degree") or (app.education if app else "") or (profile.education if profile else "") or "Not specified",
@@ -532,6 +532,7 @@ class AdminApplicationListView(APIView):
         if search_query:
             qs = qs.filter(
                 Q(name__icontains=search_query)
+                | Q(candidate__email__icontains=search_query)
                 | Q(email__icontains=search_query)
                 | Q(job__title__icontains=search_query)
                 | Q(job__company__icontains=search_query)
@@ -563,10 +564,11 @@ class AdminApplicationListView(APIView):
         apps = []
         for a in qs:
             parsed_profile = a.parsed_data if isinstance(a.parsed_data, dict) else {}
+            candidate_email = a.candidate.email if a.candidate and a.candidate.email else a.email
             apps.append({
                 "id": a.id,
                 "name": a.name,
-                "email": a.email,
+                "email": candidate_email,
                 "job_id": a.job.id if a.job else "",
                 "job_title": a.job.title if a.job else "General Application",
                 "company": a.job.company if a.job else "SmartHire",
@@ -632,5 +634,78 @@ class AdminRecruiterContactView(APIView):
         return Response({
             "message": f"Email sent to {recruiter.email}.",
             "recipient": recruiter.email,
+        })
+
+
+class AdminRecruiterDeleteView(APIView):
+    permission_classes = [IsAdmin]
+
+    def delete(self, request, pk):
+        try:
+            recruiter = User.objects.get(id=pk, role="recruiter")
+        except User.DoesNotExist:
+            return Response({"error": "Recruiter not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        email = recruiter.email
+        recruiter.delete()
+        return Response({"message": f"Recruiter '{email}' deleted successfully."})
+
+
+class PublicScoringWeightsView(APIView):
+    """Readable by any authenticated user (candidate, recruiter, admin) to display active weights."""
+    permission_classes = []
+
+    def get(self, request):
+        cfg = PlatformScoringConfig.get_active()
+        return Response({
+            "resume_weight": cfg.resume_weight,
+            "interview_weight": cfg.interview_weight,
+            "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
+        })
+
+
+class AdminScoringWeightsView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        cfg = PlatformScoringConfig.get_active()
+        return Response({
+            "resume_weight": cfg.resume_weight,
+            "interview_weight": cfg.interview_weight,
+            "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
+        })
+
+    def put(self, request):
+        try:
+            resume_w = int(request.data.get("resume_weight"))
+            interview_w = int(request.data.get("interview_weight"))
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "Both resume_weight and interview_weight must be valid integers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if resume_w < 0 or interview_w < 0 or resume_w > 100 or interview_w > 100:
+            return Response(
+                {"error": "Percentages must be between 0 and 100."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if resume_w + interview_w != 100:
+            return Response(
+                {"error": "Resume Match % and Interview Score % must add up to exactly 100%."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        cfg = PlatformScoringConfig.get_active()
+        cfg.resume_weight = resume_w
+        cfg.interview_weight = interview_w
+        cfg.save(update_fields=["resume_weight", "interview_weight", "updated_at"])
+
+        return Response({
+            "message": f"Scoring weights updated: {resume_w}% Resume Match + {interview_w}% Interview Score.",
+            "resume_weight": cfg.resume_weight,
+            "interview_weight": cfg.interview_weight,
+            "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
         })
 

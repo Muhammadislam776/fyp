@@ -5,6 +5,12 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authenticatedFetch } from "@/lib/auth";
 import { canCandidateScheduleInterview } from "@/lib/interviewEligibility";
+import {
+  computeOverallPerformanceScore,
+  DEFAULT_SCORING_WEIGHTS,
+  fetchScoringWeights,
+  type ScoringWeights,
+} from "@/lib/scoringWeights";
 
 type TimelineItem = { step?: string; date?: string; completed?: boolean; detail?: string };
 
@@ -87,6 +93,12 @@ export default function ApplicationDetailPage() {
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [scheduleSuccess, setScheduleSuccess] = useState(false);
   const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const [showFullObservations, setShowFullObservations] = useState(false);
+  const [scoringWeights, setScoringWeights] = useState<ScoringWeights>(DEFAULT_SCORING_WEIGHTS);
+
+  useEffect(() => {
+    void fetchScoringWeights().then(setScoringWeights);
+  }, []);
 
   useEffect(() => {
     // Check initial dark mode from DOM or candidate_theme_mode
@@ -1307,25 +1319,39 @@ export default function ApplicationDetailPage() {
                   {/* Overall Assessment + Candidate Name Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className={`rounded-xl border p-4 space-y-2 ${isDark ? "border-[#22324A] bg-[#0F1F33]/50" : "border-[#E2E8F0] bg-[#F8FAFC]"}`}>
-                      <div className={`text-xs font-semibold ${subTextClass}`}>Overall Assessment</div>
-                      <div className="flex items-center gap-2.5">
-                        <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>
-                          {application.overallScore ?? 0}/100
-                        </span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
-                            (application.overallScore ?? 0) <= 50
-                              ? "bg-[#FEE2E2] text-[#991B1B]"
-                              : (application.overallScore ?? 0) <= 65
-                              ? "bg-[#FEF3C7] text-[#92400E]"
-                              : (application.overallScore ?? 0) <= 80
-                              ? "bg-[#CCE9E7] text-[#095858]"
-                              : "bg-[#D1FAE5] text-[#065F46]"
-                          }`}
-                        >
-                          {application.recommendation || ((application.overallScore ?? 0) <= 50 ? "Not Recommended" : (application.overallScore ?? 0) <= 65 ? "Conditional" : (application.overallScore ?? 0) <= 80 ? "Recommended" : "Highly Recommended")}
-                        </span>
-                      </div>
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Overall Performance Score</div>
+                      {(() => {
+                        const combinedScore = computeOverallPerformanceScore(
+                          application.matchScore ?? 0,
+                          application.overallScore ?? 0,
+                          scoringWeights
+                        );
+                        return (
+                          <>
+                            <div className="flex items-center gap-2.5">
+                              <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>
+                                {combinedScore}/100
+                              </span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                                  combinedScore <= 50
+                                    ? "bg-[#FEE2E2] text-[#991B1B]"
+                                    : combinedScore <= 65
+                                    ? "bg-[#FEF3C7] text-[#92400E]"
+                                    : combinedScore <= 80
+                                    ? "bg-[#CCE9E7] text-[#095858]"
+                                    : "bg-[#D1FAE5] text-[#065F46]"
+                                }`}
+                              >
+                                {application.recommendation || (combinedScore <= 50 ? "Not Recommended" : combinedScore <= 65 ? "Conditional" : combinedScore <= 80 ? "Recommended" : "Highly Recommended")}
+                              </span>
+                            </div>
+                            <p className={`text-[11px] font-medium ${subTextClass}`}>
+                              Resume Match: <strong className={headingTextClass}>{application.matchScore ?? 0}%</strong> ({scoringWeights.resume_weight}%) · Interview Score: <strong className={headingTextClass}>{application.overallScore ?? 0}/100</strong> ({scoringWeights.interview_weight}%)
+                            </p>
+                          </>
+                        );
+                      })()}
                       <p className={`text-[11px] ${subTextClass}`}>
                         Interview conducted on{" "}
                         {application.interviewEndedAt
@@ -1494,34 +1520,59 @@ export default function ApplicationDetailPage() {
             <div className={`border rounded-2xl p-5 sm:p-6 shadow-xs backdrop-blur-sm transition-colors duration-200 ${cardBgClass}`}>
               <h3 className={`text-sm font-bold mb-4 ${headingTextClass}`}>Interview Results</h3>
               <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100 dark:border-[#22324A]">
-                <div>
-                  <div className={`text-[11px] font-medium ${subTextClass}`}>Overall Score</div>
-                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${headingTextClass}`}>
-                    {application.overallScore ?? 0}/100
-                  </div>
-                </div>
-                <div>
-                  <div className={`text-[11px] font-medium ${subTextClass}`}>Recommendation</div>
-                  <div className="mt-1">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold ${
-                        (application.overallScore ?? 0) <= 50
-                          ? "bg-[#FEE2E2] text-[#991B1B]"
-                          : (application.overallScore ?? 0) <= 65
-                          ? "bg-[#FEF3C7] text-[#92400E]"
-                          : (application.overallScore ?? 0) <= 80
-                          ? "bg-[#CCE9E7] text-[#095858]"
-                          : "bg-[#D1FAE5] text-[#065F46]"
-                      }`}
-                    >
-                      {application.recommendation || ((application.overallScore ?? 0) <= 50 ? "Not Recommended" : (application.overallScore ?? 0) <= 65 ? "Conditional" : (application.overallScore ?? 0) <= 80 ? "Recommended" : "Highly Recommended")}
-                    </span>
-                  </div>
-                </div>
+                {(() => {
+                  const combinedScore = computeOverallPerformanceScore(
+                    application.matchScore ?? 0,
+                    application.overallScore ?? 0,
+                    scoringWeights
+                  );
+                  return (
+                    <>
+                      <div>
+                        <div className={`text-[11px] font-medium ${subTextClass}`}>Overall Score</div>
+                        <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${headingTextClass}`}>
+                          {combinedScore}/100
+                        </div>
+                        <div className={`text-[10px] mt-0.5 ${subTextClass}`}>
+                          Match {application.matchScore ?? 0}% · Interview {application.overallScore ?? 0}/100
+                        </div>
+                      </div>
+                      <div>
+                        <div className={`text-[11px] font-medium ${subTextClass}`}>Recommendation</div>
+                        <div className="mt-1">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                              combinedScore <= 50
+                                ? "bg-[#FEE2E2] text-[#991B1B]"
+                                : combinedScore <= 65
+                                ? "bg-[#FEF3C7] text-[#92400E]"
+                                : combinedScore <= 80
+                                ? "bg-[#CCE9E7] text-[#095858]"
+                                : "bg-[#D1FAE5] text-[#065F46]"
+                            }`}
+                          >
+                            {application.recommendation || (combinedScore <= 50 ? "Not Recommended" : combinedScore <= 65 ? "Conditional" : combinedScore <= 80 ? "Recommended" : "Highly Recommended")}
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
               <div className="pt-3 space-y-1.5">
-                <div className={`text-[11px] font-semibold ${subTextClass}`}>Key Observations</div>
-                <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                <div className="flex items-center justify-between">
+                  <div className={`text-[11px] font-semibold ${subTextClass}`}>Key Observations</div>
+                  {(application.aiFeedback || "").length > 180 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowFullObservations((prev) => !prev)}
+                      className="text-[11px] font-bold text-[#0B6E6E] hover:text-[#234E4B] dark:text-[#4FB3AD] cursor-pointer"
+                    >
+                      {showFullObservations ? "Show less" : "Read more"}
+                    </button>
+                  )}
+                </div>
+                <p className={`text-xs leading-relaxed ${bodyTextClass} ${!showFullObservations ? "line-clamp-4" : ""}`}>
                   {application.aiFeedback || "The candidate completed the interview evaluation."}
                 </p>
               </div>

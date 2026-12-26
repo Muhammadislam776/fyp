@@ -326,6 +326,26 @@ html:not(.dark) .hover\:bg-blue-700:hover {
   background-color: rgba(35, 78, 75, 0.14) !important;
 }
 
+/* Admin Dark Mode surface & contrast overrides (excludes Report Studio printable paper) */
+.dark .admin-dark-mode .bg-white:not(#report-printable-canvas):not(#report-printable-canvas *):not([aria-label="Report Studio"]):not([aria-label="Report Studio"] *) {
+  background-color: #111C2E !important;
+  border-color: #22324A !important;
+}
+
+.dark .admin-dark-mode .bg-slate-50:not(#report-printable-canvas *):not([aria-label="Report Studio"] *),
+.dark .admin-dark-mode .bg-slate-100:not(#report-printable-canvas *):not([aria-label="Report Studio"] *) {
+  background-color: #1A273D !important;
+}
+
+.dark .admin-dark-mode .border-slate-100:not(#report-printable-canvas *):not([aria-label="Report Studio"] *),
+.dark .admin-dark-mode .border-slate-200:not(#report-printable-canvas *):not([aria-label="Report Studio"] *) {
+  border-color: #22324A !important;
+}
+
+.dark .admin-dark-mode .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #22324A !important;
+}
+
 /* ─── Custom Table Scrollbar (Ivory + Deep Teal Palette) ────────────────────── */
 .custom-table-scrollbar::-webkit-scrollbar {
   width: 12px;

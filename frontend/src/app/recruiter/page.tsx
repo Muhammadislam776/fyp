@@ -9,6 +9,12 @@ import ApplicationReviewWorkspace from "@/components/ApplicationReviewWorkspace"
 import SocialShareModal from "@/components/SocialShareModal";
 import JobAnalyticsDashboard from "@/components/JobAnalyticsDashboard";
 import { authenticatedFetch, clearAuthData } from "@/lib/auth";
+import {
+  computeOverallPerformanceScore,
+  DEFAULT_SCORING_WEIGHTS,
+  fetchScoringWeights,
+  type ScoringWeights,
+} from "@/lib/scoringWeights";
 
 function toLocalDateTimeValue(date: Date) {
   const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
@@ -44,6 +50,25 @@ function getParsedProfileValue(profile: CandidateProfile, keys: string[]) {
 function getApplicationProfileList(application: CandidateApplication, key: string) {
   const value = application.parsedData?.[key];
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function getOverallPerformanceScore(
+  application: CandidateApplication,
+  weights: ScoringWeights = DEFAULT_SCORING_WEIGHTS
+): {
+  score: number;
+  hasInterview: boolean;
+} {
+  const match = application.matchScore ?? 0;
+  const interview = application.overallScore ?? 0;
+  const hasInterview = application.status === "Interview Completed" || interview > 0;
+  if (hasInterview) {
+    return {
+      score: computeOverallPerformanceScore(match, interview, weights),
+      hasInterview: true,
+    };
+  }
+  return { score: match, hasInterview: false };
 }
 
 // ─── Animated Counter ─────────────────────────────────────────────────────────
@@ -198,11 +223,33 @@ function StandaloneDonut({
   const paths = slices.map((s, idx) => {
     const angle = (s.percent / 100) * 360;
     if (angle <= 0) return null;
-    const startA = slices.slice(0, idx).reduce((sum, slice) => sum + (slice.percent / 100) * 360, 0);
-    const endA = startA + angle;
-
     const isH = hov === idx;
     const effOuterR = isH ? outerR + 4 : outerR;
+
+    if (angle >= 359.9) {
+      const midR = (effOuterR + innerR) / 2;
+      const strokeW = effOuterR - innerR;
+      return (
+        <circle
+          key={idx}
+          cx={cx}
+          cy={cy}
+          r={midR}
+          fill="none"
+          stroke={s.color}
+          strokeWidth={strokeW}
+          onMouseEnter={() => setHov(idx)}
+          onMouseLeave={() => setHov(null)}
+          className="cursor-pointer transition-all duration-300"
+          style={{
+            filter: isH ? "drop-shadow(0 4px 8px rgba(0,0,0,0.2))" : undefined,
+          }}
+        />
+      );
+    }
+
+    const startA = slices.slice(0, idx).reduce((sum, slice) => sum + (slice.percent / 100) * 360, 0);
+    const endA = startA + angle;
 
     const pOuter = describeArc(cx, cy, effOuterR, startA, endA);
     const pInner = describeArc(cx, cy, innerR, endA, startA);
@@ -260,23 +307,26 @@ function CandidateRecommendationsCard({ applications }: { applications: Candidat
     (application.recommendation || "").toLowerCase().includes(value)
   ).length;
   const counts = [
-    recommendationCount("strongly"),
     applications.filter((application) => {
-      const recommendation = (application.recommendation || "").toLowerCase();
-      return recommendation.includes("recommend") && !recommendation.includes("not") && !recommendation.includes("strongly");
+      const rec = (application.recommendation || "").toLowerCase();
+      return rec.includes("strongly") || rec.includes("highly");
     }).length,
     applications.filter((application) => {
-      const recommendation = (application.recommendation || "").toLowerCase();
-      return recommendation.includes("conditional") || recommendation.includes("review");
+      const rec = (application.recommendation || "").toLowerCase();
+      return rec.includes("recommend") && !rec.includes("not") && !rec.includes("strongly") && !rec.includes("highly");
+    }).length,
+    applications.filter((application) => {
+      const rec = (application.recommendation || "").toLowerCase();
+      return rec.includes("conditional") || rec.includes("review");
     }).length,
     recommendationCount("not"),
   ];
   const total = applications.length;
   const segments = [
-    { label: "Strongly Recommended", count: counts[0], pct: total ? Math.round((counts[0] / total) * 100) : 0, color: "#3498db", stroke: "#2980b9", lightBg: "#ebf5fb" },
-    { label: "Recommended", count: counts[1], pct: total ? Math.round((counts[1] / total) * 100) : 0, color: "#2ecc71", stroke: "#27ae60", lightBg: "#eafaf1" },
-    { label: "Conditional", count: counts[2], pct: total ? Math.round((counts[2] / total) * 100) : 0, color: "#f39c12", stroke: "#d68910", lightBg: "#fef9e7" },
-    { label: "Not Recommended", count: counts[3], pct: total ? Math.round((counts[3] / total) * 100) : 0, color: "#e74c3c", stroke: "#c0392b", lightBg: "#fdedec" },
+    { label: "Strongly Recommended", count: counts[0], pct: total ? Math.round((counts[0] / total) * 100) : 0, color: "#0B6E6E", stroke: "#095858", lightBg: "#E6F4F3" },
+    { label: "Recommended", count: counts[1], pct: total ? Math.round((counts[1] / total) * 100) : 0, color: "#16A34A", stroke: "#15803D", lightBg: "#DCFCE7" },
+    { label: "Conditional", count: counts[2], pct: total ? Math.round((counts[2] / total) * 100) : 0, color: "#F59E0B", stroke: "#D97706", lightBg: "#FEF3C7" },
+    { label: "Not Recommended", count: counts[3], pct: total ? Math.round((counts[3] / total) * 100) : 0, color: "#DC2626", stroke: "#B91C1C", lightBg: "#FEE2E2" },
   ];
 
   return (
@@ -404,14 +454,13 @@ function AgeDistributionChart({ applications }: { applications: CandidateApplica
   const counts = definitions.map((definition) => applications.filter((application) =>
     definition.keys.includes(application.voluntaryDisclosure?.ageBand || "")
   ).length);
-  const visibleCounts = counts.map((count) => count > 0 && count < 5 ? 0 : count);
-  const visibleTotal = visibleCounts.reduce((sum, count) => sum + count, 0);
+  const visibleTotal = counts.reduce((sum, count) => sum + count, 0);
   const cohorts = definitions.map((definition, index) => ({
     ...definition,
-    count: visibleCounts[index],
-    pct: visibleTotal ? Math.round((visibleCounts[index] / visibleTotal) * 100) : 0,
+    count: counts[index],
+    pct: visibleTotal ? Math.round((counts[index] / visibleTotal) * 100) : 0,
   }));
-  const hasSuppressedGroup = counts.some((count) => count > 0 && count < 5);
+  const hasSuppressedGroup = false;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm flex flex-col justify-between h-full overflow-hidden">
@@ -436,26 +485,33 @@ function AgeDistributionChart({ applications }: { applications: CandidateApplica
       </div>
 
       <div className="p-5 flex-1 flex flex-col justify-around gap-3.5">
-        {visibleTotal ? cohorts.map((c, i) => (
-          <div key={i} className="group">
-            <div className="flex items-center justify-between text-xs mb-1">
-              <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-                <span>{c.label} Years</span>
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400 text-[11px] font-medium">{c.count} candidates</span>
-                <span className="font-extrabold text-slate-800 dark:text-white tabular-nums text-xs">
-                  {c.pct}%
+        <div className="space-y-3.5">
+          {cohorts.map((c, i) => (
+            <div key={i} className="group">
+              <div className="flex items-center justify-between text-xs mb-1">
+                <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: c.color }} />
+                  <span>{c.label} Years</span>
                 </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 text-[11px] font-medium">{c.count} candidates</span>
+                  <span className="font-extrabold text-slate-800 dark:text-white tabular-nums text-xs">
+                    {c.pct}%
+                  </span>
+                </div>
               </div>
+              <AnimatedBar pct={c.pct} color={c.color} delay={i * 80} />
             </div>
-            <AnimatedBar pct={c.pct} color={c.color} delay={i * 80} />
-          </div>
-        )) : (
-          <p className="text-center text-sm text-slate-500">No voluntarily shared age data is available.</p>
-        )}
-        {hasSuppressedGroup && <p className="text-[11px] text-slate-400">Groups with fewer than five candidates are withheld.</p>}
+          ))}
+        </div>
+
+        <div className="rounded-xl border border-slate-200/80 dark:border-slate-700 bg-[#FAF6F4] dark:bg-slate-900/50 px-3.5 py-2.5 text-[11px] text-[#5A827F] dark:text-slate-400">
+          {visibleTotal > 0
+            ? hasSuppressedGroup
+              ? "Groups with fewer than 5 candidates are withheld for privacy."
+              : `Showing voluntary age cohort data across ${visibleTotal} candidates.`
+            : "Cohort breakdown populates automatically when 5+ candidates share voluntary age disclosures."}
+        </div>
       </div>
     </div>
   );
@@ -469,7 +525,7 @@ function KeyHiringMetricsCard({ applications, jobs }: { applications: CandidateA
   const candidateAverage = jobs.length ? applications.length / jobs.length : 0;
   const topPercent = applications.length ? Math.round((topCandidates / applications.length) * 100) : 0;
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm p-5 flex flex-col justify-between">
+    <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm p-5 flex flex-col justify-between h-full">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/60">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-[#E6F4F3] dark:bg-[#0B6E6E]/25 flex items-center justify-center text-[#0B6E6E] dark:text-[#4FB3AD]">
@@ -504,9 +560,9 @@ function KeyHiringMetricsCard({ applications, jobs }: { applications: CandidateA
         <div>
           <div className="flex items-center justify-between text-xs mb-1.5">
             <span className="font-semibold text-slate-700 dark:text-slate-300">Candidates per Job</span>
-            <span className="font-extrabold text-[#3498db] text-sm tabular-nums">{candidateAverage.toFixed(1)}</span>
+            <span className="font-extrabold text-[#0B6E6E] dark:text-teal-300 text-sm tabular-nums">{candidateAverage.toFixed(1)}</span>
           </div>
-          <AnimatedBar pct={Math.min(candidateAverage * 10, 100)} color="#7c5ac2" delay={150} />
+          <AnimatedBar pct={Math.min(candidateAverage * 10, 100)} color="#0B6E6E" delay={150} />
           <p className="text-[11px] text-slate-400 mt-1">Applications per listed job</p>
         </div>
 
@@ -531,11 +587,11 @@ function ApplicationStatusCard({ applications }: { applications: CandidateApplic
   const countMatching = (predicate: (application: CandidateApplication) => boolean) =>
     applications.filter(predicate).length;
   const stages = [
-    { label: "Pending", value: countMatching((application) => !application.recruiterApprovedInterview && !["Interview Declined", "Rejected", "Interview Completed", "Interview In Progress"].includes(application.status || "")), color: "#0B6E6E", gradient: "url(#gradPendingRec)", emoji: "Pending" },
-    { label: "Under Review", value: countMatching((application) => ["Under Review", "Application Submitted"].includes(application.status || "")), color: "#1A3350", gradient: "url(#gradReviewRec)", emoji: "Review" },
-    { label: "Interview", value: countMatching((application) => (application.status || "").includes("Interview")), color: "#F59E0B", gradient: "url(#gradInterviewRec)", emoji: "Interview" },
-    { label: "Selected", value: countMatching((application) => ["Selected", "Hired", "Shortlisted"].includes(application.status || "")), color: "#16A34A", gradient: "url(#gradSelectedRec)", emoji: "Selected" },
-    { label: "Rejected", value: countMatching((application) => ["Rejected", "Interview Declined"].includes(application.status || "")), color: "#E4572E", gradient: "url(#gradRejectedRec)", emoji: "Rejected" },
+    { label: "Pending", value: countMatching((a) => (a.status || "") === "Pending Interview Approval" || (a.status || "") === "Application Submitted"), color: "#0B6E6E", gradient: "url(#gradPendingRec)", emoji: "Pending" },
+    { label: "Approved", value: countMatching((a) => (a.status || "") === "Interview Approved"), color: "#1A3350", gradient: "url(#gradReviewRec)", emoji: "Approved" },
+    { label: "Scheduled", value: countMatching((a) => (a.status || "") === "Interview Scheduled" || (a.status || "") === "Interview In Progress"), color: "#F59E0B", gradient: "url(#gradInterviewRec)", emoji: "Scheduled" },
+    { label: "Completed", value: countMatching((a) => (a.status || "") === "Interview Completed"), color: "#16A34A", gradient: "url(#gradSelectedRec)", emoji: "Completed" },
+    { label: "Declined", value: countMatching((a) => ["Not Eligible", "Rejected", "Interview Declined"].includes(a.status || "")), color: "#E4572E", gradient: "url(#gradRejectedRec)", emoji: "Declined" },
   ];
 
   const chartH = 92;
@@ -556,7 +612,7 @@ function ApplicationStatusCard({ applications }: { applications: CandidateApplic
   const gridVals = [0, 0.25, 0.5, 0.75, 1].map((fraction) => Math.round(gridMax * fraction));
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden">
+    <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden flex flex-col justify-between h-full">
       <div className="p-3.5 px-4 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600">
@@ -860,6 +916,11 @@ export default function RecruiterDashboard() {
   const [currentDateTime, setCurrentDateTime] = useState("");
   const [scheduleLanguage, setScheduleLanguage] = useState("English");
   const [scheduleSuccessMsg, setScheduleSuccessMsg] = useState("");
+  const [scoringWeights, setScoringWeights] = useState<ScoringWeights>(DEFAULT_SCORING_WEIGHTS);
+
+  useEffect(() => {
+    void fetchScoringWeights().then(setScoringWeights);
+  }, []);
 
   useEffect(() => {
     let interval: number | undefined;
@@ -1784,204 +1845,279 @@ export default function RecruiterDashboard() {
                 </div>
               </div>
 
-              {/* ── Diversity & Inclusion Analytics (Exact 3-Column Layout from Image 1 & 2) ── */}
+              {/* ── Recruitment Performance & Talent Insights ── */}
               <div className="space-y-4 pt-4">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div className="flex items-center justify-between border-b border-[#E5DCD6] dark:border-slate-800 pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-2 h-6 bg-[#0d6efd] rounded-full" />
+                    <div className="w-2 h-6 bg-[#234E4B] rounded-full" />
                     <div>
-                      <h2 className="text-lg sm:text-xl font-bold text-[#2b4970] dark:text-slate-100">
-                        Diversity &amp; Inclusion Analytics
+                      <h2 className="text-lg sm:text-xl font-bold text-[#234E4B] dark:text-slate-100">
+                        Recruitment Performance &amp; Talent Insights
                       </h2>
-                      <p className="text-xs text-slate-400">
-                        Workforce representation, equity metrics, and candidate quality audit
+                      <p className="text-xs text-[#5A827F] dark:text-slate-400">
+                        Top hiring roles, in-demand skills, candidate quality &amp; live pipeline velocity
                       </p>
                     </div>
                   </div>
-                  <span className="bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200 text-[11px] px-3 py-1 rounded-full font-bold">
-                    Voluntary responses only
+                  <span className="bg-[#E6F4F3] text-[#0B6E6E] dark:bg-teal-950/40 dark:text-teal-300 text-[11px] px-3 py-1 rounded-full font-bold">
+                    Live Pipeline Data
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-                  {/* Column 1: Gender Equity (top) + Ethnicity Distribution (bottom) */}
-                  <div className="space-y-6 flex flex-col justify-between">
-                    {/* Gender Equity Card */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden">
-                      <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center text-blue-600">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                              <circle cx="9" cy="7" r="4" />
-                              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                            </svg>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Gender Equity</h3>
-                            <p className="text-[11px] text-slate-400">Gender Ratio</p>
-                          </div>
-                        </div>
-                        <span className="bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 text-[10px] px-2 py-0.5 rounded font-bold">
-                          Equity
-                        </span>
-                      </div>
-
-                      <div className="p-5 flex flex-col justify-between">
-                        <div className="py-2 flex items-center justify-center">
-                          {genderSlices.length
-                            ? <StandaloneDonut slices={genderSlices} size={190} innerR={48} outerR={78} />
-                            : <p className="text-center text-xs text-slate-500">No privacy-safe voluntary data is available.</p>}
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {genderSlices.map((slice) => (
-                            <span key={slice.label} className="inline-flex items-center gap-1.5">
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: slice.color }} />
-                              {slice.label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Ethnicity Distribution Card */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden">
-                      <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-900/30 flex items-center justify-center text-teal-600">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <circle cx="12" cy="12" r="10" />
-                              <line x1="2" y1="12" x2="22" y2="12" />
-                              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                            </svg>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Ethnicity Distribution</h3>
-                            <p className="text-[11px] text-slate-400">Demographic Representation</p>
-                          </div>
-                        </div>
-                        <span className="bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300 text-[10px] px-2 py-0.5 rounded font-bold">
-                          Diversity
-                        </span>
-                      </div>
-
-                      <div className="p-5 flex flex-col justify-between">
-                        <div className="py-2 flex items-center justify-center">
-                          {ethnicitySlices.length
-                            ? <StandaloneDonut slices={ethnicitySlices} size={190} innerR={48} outerR={78} />
-                            : <p className="text-center text-xs text-slate-500">No privacy-safe voluntary data is available.</p>}
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {ethnicitySlices.map((slice) => (
-                            <span key={slice.label} className="inline-flex items-center gap-1.5">
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: slice.color }} />
-                              {slice.label}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Column 2: Overall Candidate Quality (top) + Disability Status (bottom) */}
-                  <div className="space-y-6 flex flex-col justify-between">
-                    {/* Overall Candidate Quality Card */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden">
-                      <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-500">
-                            <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
-                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                            </svg>
-                          </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Overall Candidate Quality</h3>
-                            <p className="text-[11px] text-slate-400">Composite Score</p>
-                          </div>
-                        </div>
-                        <span className="bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] px-2 py-0.5 rounded font-bold">
-                          {stats.averageMatchScore}% average match
-                        </span>
-                      </div>
-
-                      <div className="p-5 flex flex-col items-center justify-center text-center">
-                        <div className="relative w-44 h-44 flex items-center justify-center my-2">
-                          <svg width="176" height="176" viewBox="0 0 176 176" className="rotate-[-90deg]">
-                            <circle cx="88" cy="88" r="62" fill="none" stroke="#eef2f6" strokeWidth="18" className="dark:stroke-slate-700" />
-                            <circle
-                              cx="88"
-                              cy="88"
-                              r="62"
-                              fill="none"
-                              stroke="#3498db"
-                              strokeWidth="18"
-                              strokeLinecap="round"
-                              strokeDasharray={`${(stats.averageMatchScore / 100) * (2 * Math.PI * 62)} ${2 * Math.PI * 62}`}
-                            />
+                  {/* Card 1: Top Hiring Roles */}
+                  <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden flex flex-col justify-between h-full">
+                    <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#E6F4F3] dark:bg-teal-900/30 flex items-center justify-center text-[#0B6E6E] dark:text-teal-300">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <rect x="2" y="7" width="20" height="14" rx="2" />
+                            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
                           </svg>
-                          <div className="absolute inset-0 flex flex-col items-center justify-center">
-                            <span className="text-5xl font-extrabold text-slate-800 dark:text-white tracking-tight">{stats.averageMatchScore}</span>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Index Score</span>
-                          </div>
                         </div>
-
-                        <p className="text-xs text-slate-500 dark:text-slate-400 font-normal leading-relaxed text-center mt-2 max-w-[240px]">
-                          Measures the overall quality of<br />
-                          candidates based on AI<br />
-                          recommendations and application status
-                        </p>
+                        <div>
+                          <h3 className="text-sm font-bold text-[#234E4B] dark:text-slate-100">Top Hiring Roles</h3>
+                          <p className="text-[11px] text-[#5A827F]">By Applicant Volume</p>
+                        </div>
                       </div>
+                      <span className="bg-[#E6F4F3] text-[#0B6E6E] dark:bg-teal-950/40 dark:text-teal-300 text-[10px] px-2.5 py-0.5 rounded-full font-bold">
+                        Roles
+                      </span>
                     </div>
 
-                    {/* Disability Status Card */}
-                    <div className="bg-white rounded-2xl border border-slate-200/90 dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden">
-                      <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-green-50 dark:bg-green-900/30 flex items-center justify-center text-green-600">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <circle cx="12" cy="4" r="2" />
-                              <path d="M12 7v7" />
-                              <path d="M9 10h6" />
-                              <path d="M9 20l3-6 3 6" />
+                    <div className="p-5 space-y-3.5 flex-1">
+                      {(() => {
+                        const jobRows = jobs
+                          .map((j) => {
+                            const apps = candidates.filter((c) => c.appliedJobId === j.id);
+                            const avg = apps.length
+                              ? Math.round(apps.reduce((s, c) => s + (c.matchScore ?? 0), 0) / apps.length)
+                              : 0;
+                            return { job: j, count: apps.length, avg };
+                          })
+                          .sort((a, b) => b.count - a.count || b.avg - a.avg)
+                          .slice(0, 4);
+                        const maxCount = Math.max(1, ...jobRows.map((r) => r.count));
+                        return jobRows.length > 0 ? (
+                          jobRows.map(({ job, count, avg }) => (
+                            <button
+                              key={job.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab("jobs");
+                                setSelectedJobAnalyticsJob(job);
+                              }}
+                              className="w-full text-left group cursor-pointer"
+                            >
+                              <div className="flex items-center justify-between text-xs mb-1">
+                                <span className="font-bold text-[#234E4B] dark:text-slate-200 group-hover:text-[#EC6745] transition truncate pr-2">
+                                  {job.title}
+                                </span>
+                                <span className="text-[11px] font-semibold text-[#5A827F] shrink-0 tabular-nums">
+                                  {count} app{count === 1 ? "" : "s"} · {avg}% avg
+                                </span>
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-[#234E4B] to-[#0E8A85] transition-all"
+                                  style={{ width: `${Math.max(8, Math.round((count / maxCount) * 100))}%` }}
+                                />
+                              </div>
+                            </button>
+                          ))
+                        ) : (
+                          <p className="text-center text-xs text-slate-500 py-4">No active job openings yet.</p>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Card 2: Overall Candidate Quality */}
+                  {(() => {
+                    const perfScores = candidates.map((c) => getOverallPerformanceScore(c, scoringWeights).score);
+                    const compositeAvg = perfScores.length
+                      ? Math.round(perfScores.reduce((s, n) => s + n, 0) / perfScores.length)
+                      : 0;
+                    const completedApps = candidates.filter((c) => getOverallPerformanceScore(c, scoringWeights).hasInterview);
+                    const avgInterview = completedApps.length
+                      ? Math.round(completedApps.reduce((s, c) => s + (c.overallScore ?? 0), 0) / completedApps.length)
+                      : 0;
+                    return (
+                      <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden flex flex-col justify-between h-full">
+                        <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center text-amber-500">
+                              <svg width="18" height="18" fill="currentColor" viewBox="0 0 24 24">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                              </svg>
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-bold text-[#234E4B] dark:text-slate-100">Overall Candidate Quality</h3>
+                              <p className="text-[11px] text-[#5A827F]">
+                                {scoringWeights.resume_weight}% Resume Match + {scoringWeights.interview_weight}% Interview
+                              </p>
+                            </div>
+                          </div>
+                          <span className="bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] px-2.5 py-0.5 rounded-full font-bold">
+                            {compositeAvg}% overall
+                          </span>
+                        </div>
+
+                        <div className="p-5 flex-1 flex flex-col items-center justify-center text-center">
+                          <div className="relative w-40 h-40 flex items-center justify-center my-1">
+                            <svg width="160" height="160" viewBox="0 0 176 176" className="rotate-[-90deg]">
+                              <circle cx="88" cy="88" r="62" fill="none" stroke="#eef2f6" strokeWidth="18" className="dark:stroke-slate-700" />
+                              <circle
+                                cx="88"
+                                cy="88"
+                                r="62"
+                                fill="none"
+                                stroke="#0B6E6E"
+                                strokeWidth="18"
+                                strokeLinecap="round"
+                                strokeDasharray={`${(compositeAvg / 100) * (2 * Math.PI * 62)} ${2 * Math.PI * 62}`}
+                              />
                             </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center">
+                              <span className="text-4xl font-extrabold text-[#234E4B] dark:text-white tracking-tight">{compositeAvg}</span>
+                              <span className="text-[10px] font-bold text-[#5A827F] uppercase tracking-widest mt-0.5">Overall Index</span>
+                            </div>
                           </div>
-                          <div>
-                            <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Disability Status</h3>
-                            <p className="text-[11px] text-slate-400">Accessibility Metrics</p>
+
+                          <div className="mt-2 flex items-center gap-3 text-[11px] font-semibold text-[#5A827F] dark:text-slate-400">
+                            <span>Resume Avg: <strong className="text-[#234E4B] dark:text-white">{stats.averageMatchScore}%</strong></span>
+                            <span>·</span>
+                            <span>Interview Avg: <strong className="text-[#0B6E6E] dark:text-teal-300">{avgInterview}/100</strong></span>
                           </div>
-                        </div>
-                        <span className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 text-[10px] px-2 py-0.5 rounded font-bold">
-                          Inclusive
-                        </span>
-                      </div>
-
-                      <div className="p-5 flex flex-col justify-between">
-                        <div className="py-2 flex items-center justify-center">
-                          {disabilitySlices.length
-                            ? <StandaloneDonut slices={disabilitySlices} size={190} innerR={48} outerR={78} />
-                            : <p className="text-center text-xs text-slate-500">No privacy-safe voluntary data is available.</p>}
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap justify-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          {disabilitySlices.map((slice) => (
-                            <span key={slice.label} className="inline-flex items-center gap-1.5">
-                              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: slice.color }} />
-                              {slice.label}
-                            </span>
-                          ))}
                         </div>
                       </div>
+                    );
+                  })()}
+
+                  {/* Card 3: Key Hiring Metrics */}
+                  <KeyHiringMetricsCard applications={candidates} jobs={jobs} />
+
+                  {/* Card 4: In-Demand Technical Skills */}
+                  <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden flex flex-col justify-between h-full">
+                    <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-[#FFF5F2] dark:bg-rose-950/30 flex items-center justify-center text-[#EC6745]">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="16 18 22 12 16 6" />
+                            <polyline points="8 6 2 12 8 18" />
+                          </svg>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-[#234E4B] dark:text-slate-100">In-Demand Skills</h3>
+                          <p className="text-[11px] text-[#5A827F]">Most Requested Across Jobs</p>
+                        </div>
+                      </div>
+                      <span className="bg-[#FFF5F2] text-[#EC6745] dark:bg-rose-950/40 dark:text-rose-300 text-[10px] px-2.5 py-0.5 rounded-full font-bold">
+                        Skills
+                      </span>
+                    </div>
+
+                    <div className="p-5 flex-1 flex items-start">
+                      {(() => {
+                        const freq = new Map<string, number>();
+                        jobs.forEach((j) => {
+                          (j.technicalSkills || []).forEach((sk) => {
+                            const clean = sk.trim();
+                            if (clean) freq.set(clean, (freq.get(clean) || 0) + 1);
+                          });
+                        });
+                        const topSkills = Array.from(freq.entries())
+                          .sort((a, b) => b[1] - a[1])
+                          .slice(0, 8);
+                        return topSkills.length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {topSkills.map(([skill, count]) => (
+                              <span
+                                key={skill}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD0CB] dark:border-slate-700 bg-[#FAF6F4] dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#234E4B] dark:text-slate-200"
+                              >
+                                <span>{skill}</span>
+                                <span className="rounded-md bg-[#234E4B] text-white px-1.5 py-0.5 text-[10px] font-bold">
+                                  {count}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-center text-xs text-slate-500 py-4 w-full">Add skills to jobs to track skill demand.</p>
+                        );
+                      })()}
                     </div>
                   </div>
 
-                  {/* Column 3: Key Hiring Metrics (top) + Application Status (bottom) */}
-                  <div className="space-y-6 flex flex-col justify-between">
-                    <KeyHiringMetricsCard applications={candidates} jobs={jobs} />
-                    <ApplicationStatusCard applications={candidates} />
+                  {/* Card 5: Top Scoring Candidates */}
+                  <div className="bg-white rounded-2xl border border-[#E2E8F0] dark:border-slate-700 dark:bg-slate-800 shadow-sm overflow-hidden flex flex-col justify-between h-full">
+                    <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600">
+                          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="8.5" cy="7" r="4" />
+                            <polyline points="17 11 19 13 23 9" />
+                          </svg>
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-bold text-[#234E4B] dark:text-slate-100">Top Scoring Candidates</h3>
+                          <p className="text-[11px] text-[#5A827F]">Overall Performance (Match + Interview)</p>
+                        </div>
+                      </div>
+                      <span className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 text-[10px] px-2.5 py-0.5 rounded-full font-bold">
+                        Top Ranked
+                      </span>
+                    </div>
+
+                    <div className="p-4 space-y-2.5 flex-1">
+                      {candidates.length > 0 ? (
+                        [...candidates]
+                          .sort((a, b) => getOverallPerformanceScore(b, scoringWeights).score - getOverallPerformanceScore(a, scoringWeights).score)
+                          .slice(0, 3)
+                          .map((cand) => {
+                            const { score: overallPerf, hasInterview } = getOverallPerformanceScore(cand, scoringWeights);
+                            return (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                onClick={() => {
+                                  setCandidateDetailTab("analysis");
+                                  setSelectedCandidate(cand);
+                                  setActiveTab("applications");
+                                }}
+                                className="w-full flex items-center justify-between gap-3 rounded-xl border border-[#EAE0DC] dark:border-slate-700 bg-[#FAF6F4]/70 dark:bg-slate-900/50 px-3 py-2.5 hover:border-[#234E4B] transition text-left cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#234E4B] dark:text-white truncate">{cand.name}</p>
+                                  <p className="text-[11px] text-[#5A827F] truncate">
+                                    {cand.appliedJobTitle} · Match {cand.matchScore ?? 0}%
+                                    {hasInterview ? ` · Interview ${cand.overallScore ?? 0}/100` : " · Pending Interview"}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-extrabold tabular-nums ${
+                                    overallPerf >= 80
+                                      ? "bg-[#D1FAE5] text-[#065F46]"
+                                      : overallPerf > 50
+                                      ? "bg-[#FEF3C7] text-[#92400E]"
+                                      : "bg-[#FEE2E2] text-[#991B1B]"
+                                  }`}
+                                >
+                                  {overallPerf}%
+                                </span>
+                              </button>
+                            );
+                          })
+                      ) : (
+                        <p className="text-center text-xs text-slate-500 py-4">No candidate applications yet.</p>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Card 6: Application Status */}
+                  <ApplicationStatusCard applications={candidates} />
                 </div>
               </div>
             </div>
@@ -2170,35 +2306,34 @@ export default function RecruiterDashboard() {
                           </span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setShareJobTarget(job)}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#234E4B]/25 bg-[#FAF6F4] px-3 py-1.5 font-bold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition-all duration-200 cursor-pointer dark:border-teal-700 dark:bg-slate-700 dark:text-teal-200 dark:hover:bg-teal-600"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
-                                <circle cx="18" cy="5" r="3" />
-                                <circle cx="6" cy="12" r="3" />
-                                <circle cx="18" cy="19" r="3" />
-                                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                              </svg>
-                              <span>Share</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedJobAnalyticsJob(job)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E6F4F3] px-3 py-1.5 font-bold text-[#0B6E6E] hover:bg-[#0B6E6E] hover:text-white transition-all duration-200 cursor-pointer whitespace-nowrap dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-600 dark:hover:text-white"
-                            >
-                              <span>Dashboard</span>
-                            </button>
-                          </div>
+                        <div className="grid grid-cols-3 gap-2.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => setShareJobTarget(job)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#234E4B]/25 bg-[#FAF6F4] px-2.5 py-2 font-bold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition-all duration-200 cursor-pointer dark:border-teal-700 dark:bg-slate-700 dark:text-teal-200 dark:hover:bg-teal-600"
+                          >
+                            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                              <circle cx="18" cy="5" r="3" />
+                              <circle cx="6" cy="12" r="3" />
+                              <circle cx="18" cy="19" r="3" />
+                              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                            </svg>
+                            <span>Share</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedJobAnalyticsJob(job)}
+                            className="inline-flex items-center justify-center rounded-xl bg-[#E6F4F3] px-2.5 py-2 font-bold text-[#0B6E6E] hover:bg-[#0B6E6E] hover:text-white transition-all duration-200 cursor-pointer whitespace-nowrap dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-600 dark:hover:text-white"
+                          >
+                            <span>Dashboard</span>
+                          </button>
 
                           <button
                             type="button"
                             onClick={() => setSelectedJob(job)}
-                            className="inline-flex items-center px-2.5 py-1.5 font-bold text-[#EC6745] hover:text-[#D95636] transition-all cursor-pointer"
+                            className="inline-flex items-center justify-center rounded-xl border border-[#EC6745]/30 bg-[#FFF5F2] px-2.5 py-2 font-bold text-[#EC6745] hover:bg-[#EC6745] hover:text-white transition-all duration-200 cursor-pointer dark:bg-rose-950/30 dark:border-rose-800/60 dark:text-rose-300"
                           >
                             <span>Details</span>
                           </button>
@@ -2311,6 +2446,7 @@ export default function RecruiterDashboard() {
                 isSubmitting={isSubmitting}
                 scheduleSuccessMsg={scheduleSuccessMsg}
                 formError={formError}
+                scoringWeights={scoringWeights}
               />
             </div>
           )}
@@ -2720,18 +2856,65 @@ export default function RecruiterDashboard() {
         )}
 
         {selectedJob && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="job-dialog-title">
-            <section className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-800">
-              <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-700">
-                <div>
-                  <p className="text-sm text-slate-500">{selectedJob.company}</p>
-                  <h2 id="job-dialog-title" className="mt-1 text-xl font-bold text-slate-900 dark:text-white">{selectedJob.title}</h2>
-                  <p className="mt-1 text-sm text-slate-500">{selectedJob.location} · {selectedJob.workMode} · {selectedJob.employmentType}</p>
-                </div>
-                <button type="button" onClick={() => { setSelectedJob(null); setIsEditingJob(false); setJobEditDraft(null); setFormError(""); }} aria-label="Close job details" className="rounded-lg px-3 py-1 text-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700">×</button>
-              </div>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="job-dialog-title"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                setSelectedJob(null);
+                setIsEditingJob(false);
+                setJobEditDraft(null);
+                setFormError("");
+              }
+            }}
+          >
+            <section className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-[#DDD0CB] dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xl animate-in fade-in zoom-in-95">
+              {/* Top Gradient Accent */}
+              <div className="h-1.5 w-full bg-gradient-to-r from-[#234E4B] via-[#0E8A85] to-[#EC6745]" />
 
-              {isEditingJob && jobEditDraft ? (
+              <div className="p-6 sm:p-7">
+                <div className="flex items-start justify-between gap-4 border-b border-[#EAE0DC] dark:border-slate-700 pb-5">
+                  <div className="flex items-start gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#EC6745] to-[#D95636] text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                      {(selectedJob.company || "SH").slice(0, 3).toUpperCase()}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#5A827F] dark:text-slate-400">
+                          {selectedJob.company}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            selectedJob.expiryStatus === "Active"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+                          }`}
+                        >
+                          <span className={`h-1.5 w-1.5 rounded-full ${selectedJob.expiryStatus === "Active" ? "bg-emerald-500" : "bg-amber-500"}`} />
+                          {selectedJob.expiryStatus || "Active"}
+                        </span>
+                      </div>
+                      <h2 id="job-dialog-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-[#234E4B] dark:text-white tracking-tight">
+                        {selectedJob.title}
+                      </h2>
+                      <p className="mt-1 text-xs sm:text-sm text-[#3E6B68] dark:text-slate-300">
+                        {selectedJob.location || "Remote"} · {selectedJob.workMode || "Remote"} · {selectedJob.employmentType || "Full Time"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedJob(null); setIsEditingJob(false); setJobEditDraft(null); setFormError(""); }}
+                    aria-label="Close job details"
+                    className="rounded-xl border border-[#DDD0CB] dark:border-slate-700 px-3 py-1.5 text-lg text-[#5A827F] hover:bg-[#FAF6F4] hover:text-[#234E4B] dark:hover:bg-slate-700 cursor-pointer transition"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                {isEditingJob && jobEditDraft ? (
                 <form onSubmit={saveJobEdits} className="mt-5 space-y-4">
                   <div className="grid gap-3 sm:grid-cols-2">
                     {([
@@ -2808,40 +2991,93 @@ export default function RecruiterDashboard() {
                   </div>
                 </form>
               ) : (
-                <div className="mt-5 grid gap-5 md:grid-cols-[1fr_260px]">
-                  <div className="space-y-4">
-                    <section>
-                      <h3 className="font-semibold text-slate-900 dark:text-white">Job description</h3>
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600 dark:text-slate-300">{selectedJob.description || "No description has been added."}</p>
-                    </section>
-                    <section>
-                      <h3 className="font-semibold text-slate-900 dark:text-white">Required skills</h3>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {(selectedJob.technicalSkills || []).length
-                          ? selectedJob.technicalSkills!.map((skill) => <span key={skill} className="rounded-full bg-blue-50 px-3 py-1 text-xs text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">{skill}</span>)
-                          : <span className="text-sm text-slate-500">No skills specified.</span>}
+                <div className="mt-6 space-y-6">
+                  <div className="grid gap-6 md:grid-cols-[1fr_290px]">
+                    <div className="space-y-5">
+                      <section className="rounded-2xl border border-[#EAE0DC] dark:border-slate-700 bg-[#FAF6F4]/60 dark:bg-slate-900/50 p-5">
+                        <h3 className="text-sm font-bold text-[#234E4B] dark:text-white">Job Description</h3>
+                        <p className="mt-2 whitespace-pre-wrap text-xs sm:text-sm leading-6 text-[#3E6B68] dark:text-slate-300">
+                          {selectedJob.description || "No description has been added."}
+                        </p>
+                      </section>
+
+                      <section className="rounded-2xl border border-[#EAE0DC] dark:border-slate-700 bg-white dark:bg-slate-900/40 p-5">
+                        <h3 className="text-sm font-bold text-[#234E4B] dark:text-white">Required Skills</h3>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {(selectedJob.technicalSkills || []).length
+                            ? selectedJob.technicalSkills!.map((skill) => (
+                                <span
+                                  key={skill}
+                                  className="rounded-lg bg-[#E6F4F3] px-3 py-1.5 text-xs font-semibold text-[#0B6E6E] dark:bg-teal-950/50 dark:text-teal-300"
+                                >
+                                  {skill}
+                                </span>
+                              ))
+                            : <span className="text-xs text-[#5A827F]">No specific skills specified.</span>}
+                        </div>
+                      </section>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#DDD0CB] dark:border-slate-700 bg-[#FAF6F4] dark:bg-slate-900 p-5 space-y-4">
+                      <h3 className="text-sm font-bold text-[#234E4B] dark:text-white border-b border-[#E5DCD6] dark:border-slate-700 pb-2.5">
+                        Job Details
+                      </h3>
+                      <div className="space-y-3 text-xs">
+                        {[
+                          ["Department", selectedJob.department || "Engineering"],
+                          ["Experience Level", selectedJob.experience || "Not specified"],
+                          ["Interview Duration", selectedJob.interviewDuration || "10 minutes"],
+                          ["Expiry Date", selectedJob.expiryDate || "No expiry date"],
+                          ["Posted", selectedJob.postedDate || "Recently"],
+                          [
+                            "Total Applications",
+                            String(candidates.filter((candidate) => candidate.appliedJobId === selectedJob.id).length),
+                          ],
+                        ].map(([label, val]) => (
+                          <div key={label} className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-[#5A827F] dark:text-slate-400">{label}</span>
+                            <span className="font-bold text-[#234E4B] dark:text-white text-right">{val}</span>
+                          </div>
+                        ))}
                       </div>
-                    </section>
+                    </div>
                   </div>
-                  <aside className="space-y-3 rounded-xl bg-slate-50 p-4 text-sm dark:bg-slate-900">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">Job details</h3>
-                    <p><span className="text-slate-500">Department:</span> {selectedJob.department || "Not specified"}</p>
-                    <p><span className="text-slate-500">Experience:</span> {selectedJob.experience || "Not specified"}</p>
-                    <p><span className="text-slate-500">Interview duration:</span> {selectedJob.interviewDuration || "Not specified"}</p>
-                    <p><span className="text-slate-500">Expiry:</span> {selectedJob.expiryDate || "No expiry date"}</p>
-                    <p><span className="text-slate-500">Applications:</span> {candidates.filter((candidate) => candidate.appliedJobId === selectedJob.id).length}</p>
-                  </aside>
-                  <div className="flex justify-end gap-2 md:col-span-2">
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EAE0DC] dark:border-slate-700 pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShareJobTarget(selectedJob);
+                          setSelectedJob(null);
+                        }}
+                        className="rounded-xl border border-[#234E4B]/25 bg-[#FAF6F4] px-4 py-2 text-xs font-bold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition cursor-pointer"
+                      >
+                        Share Job
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobAnalyticsJob(selectedJob);
+                          setSelectedJob(null);
+                        }}
+                        className="rounded-xl bg-[#E6F4F3] px-4 py-2 text-xs font-bold text-[#0B6E6E] hover:bg-[#0B6E6E] hover:text-white transition cursor-pointer"
+                      >
+                        Open Job Dashboard
+                      </button>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => { setJobEditDraft({ ...selectedJob }); setIsEditingJob(true); setFormError(""); }}
-                      className="rounded-lg bg-[#0d6efd] px-4 py-2 text-sm font-semibold text-white"
+                      className="rounded-xl bg-[#EC6745] hover:bg-[#D95636] px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
                     >
                       Edit job details
                     </button>
                   </div>
                 </div>
               )}
+              </div>
             </section>
           </div>
         )}

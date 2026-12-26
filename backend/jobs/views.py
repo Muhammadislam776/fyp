@@ -40,6 +40,82 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
+def _infer_age_band(explicit_age_band: str, parsed_profile: dict, resume_text: str = "") -> str | None:
+    """
+    Resolve a candidate's age_band from explicit form input, resume text (age/DOB),
+    or education start/graduation years in parsed_data.
+    """
+    import re
+    valid_bands = {"u19", "20_29", "30_39", "40_49", "50_59", "60_69", "70_plus"}
+    raw = str(explicit_age_band or "").strip()
+    if raw in valid_bands:
+        return raw
+
+    current_year = timezone.now().year
+    text = str(resume_text or "")
+
+    # 1. Explicit age or birth year in resume text
+    age_match = re.search(r"\b(?:age|aged)\s*[:\-]?\s*(\d{2})\b", text, re.IGNORECASE)
+    if age_match:
+        age = int(age_match.group(1))
+        if 15 <= age <= 90:
+            if age <= 19:
+                return "u19"
+            if age <= 29:
+                return "20_29"
+            if age <= 39:
+                return "30_39"
+            if age <= 49:
+                return "40_49"
+            if age <= 59:
+                return "50_59"
+            if age <= 69:
+                return "60_69"
+            return "70_plus"
+
+    dob_match = re.search(r"\b(?:dob|date of birth|born)\s*[:\-]?\s*(?:19|20)\d{2}\b", text, re.IGNORECASE)
+    if dob_match:
+        year_m = re.search(r"(19\d{2}|20\d{2})", dob_match.group(0))
+        if year_m:
+            age = current_year - int(year_m.group(1))
+            if 15 <= age <= 90:
+                if age <= 19:
+                    return "u19"
+                if age <= 29:
+                    return "20_29"
+                if age <= 39:
+                    return "30_39"
+                if age <= 49:
+                    return "40_49"
+                return "50_59"
+
+    # 2. Infer from earliest university / bachelor's start year in education_history
+    edu_history = parsed_profile.get("education_history") if isinstance(parsed_profile, dict) else []
+    years: list[int] = []
+    if isinstance(edu_history, list):
+        for item in edu_history:
+            if isinstance(item, dict):
+                dates_str = str(item.get("dates") or "")
+                for y in re.findall(r"(19\d{2}|20\d{2})", dates_str):
+                    yr = int(y)
+                    if 1970 <= yr <= current_year + 6:
+                        years.append(yr)
+    if years:
+        earliest_start = min(years)
+        est_age = max(18, (current_year - earliest_start) + 19)
+        if est_age <= 19:
+            return "u19"
+        if est_age <= 29:
+            return "20_29"
+        if est_age <= 39:
+            return "30_39"
+        if est_age <= 49:
+            return "40_49"
+        return "50_59"
+
+    return None
+
+
 def _interview_profile_context(application: CandidateApplication) -> dict:
     profile = application.parsed_data if isinstance(application.parsed_data, dict) else {}
     return {
@@ -630,9 +706,19 @@ class CandidateApplicationListCreateView(APIView):
         # Use independent ContentFile to ensure file handle is never closed or conflicted
         django_resume_file = ContentFile(resume_bytes, name=resume_name) if resume_bytes else None
 
+        explicit_age_band = str(data.get("age_band") or data.get("ageBand") or "").strip()
+        resolved_age_band = _infer_age_band(explicit_age_band, parsed_profile, resume_text)
+        voluntary_disclosure_obj = None
+        if resolved_age_band:
+            voluntary_disclosure_obj = VoluntaryDisclosure.objects.create(
+                organization_id=str(getattr(job, "organization_id", "") or "org-default"),
+                age_band=resolved_age_band,
+            )
+
         app = CandidateApplication.objects.create(
             candidate=candidate_user,
             job=job,
+            voluntary_disclosure=voluntary_disclosure_obj,
             name=name,
             email=email,
             phone=phone,

@@ -2,6 +2,11 @@
 
 import React, { useRef, useState } from "react";
 import type { CandidateApplication } from "@/lib/interviewData";
+import {
+  computeOverallPerformanceScore,
+  DEFAULT_SCORING_WEIGHTS,
+  type ScoringWeights,
+} from "@/lib/scoringWeights";
 
 interface ApplicationReviewWorkspaceProps {
   candidate: CandidateApplication;
@@ -17,6 +22,7 @@ interface ApplicationReviewWorkspaceProps {
   isSubmitting: boolean;
   scheduleSuccessMsg?: string;
   formError?: string;
+  scoringWeights?: ScoringWeights;
 }
 
 export default function ApplicationReviewWorkspace({
@@ -33,10 +39,12 @@ export default function ApplicationReviewWorkspace({
   isSubmitting,
   scheduleSuccessMsg,
   formError,
+  scoringWeights = DEFAULT_SCORING_WEIGHTS,
 }: ApplicationReviewWorkspaceProps) {
   const [showSkillsAnalysis, setShowSkillsAnalysis] = useState(true);
   const [showExperienceAnalysis, setShowExperienceAnalysis] = useState(true);
   const [showEducationAnalysis, setShowEducationAnalysis] = useState(true);
+  const [showFullObservations, setShowFullObservations] = useState(false);
   const transcriptContainerRef = useRef<HTMLDivElement | null>(null);
 
   const matchScore = candidate.matchScore ?? 0;
@@ -47,6 +55,9 @@ export default function ApplicationReviewWorkspace({
   const isInterviewDone =
     candidate.status === "Interview Completed" ||
     (typeof candidate.overallScore === "number" && candidate.overallScore > 0);
+  const combinedOverallScore = isInterviewDone
+    ? computeOverallPerformanceScore(matchScore, overallScore, scoringWeights)
+    : matchScore;
   const displayEmail = candidate.accountEmail || candidate.email;
 
   const headingTextClass = "text-[#0F172A] dark:text-[#E8EEF5]";
@@ -993,30 +1004,33 @@ export default function ApplicationReviewWorkspace({
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className={`rounded-xl border p-4 space-y-2 ${subCardBgClass}`}>
-                      <div className={`text-xs font-semibold ${subTextClass}`}>Overall Assessment</div>
+                      <div className={`text-xs font-semibold ${subTextClass}`}>Overall Performance Score</div>
                       <div className="flex items-center gap-2.5">
-                        <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>{overallScore}/100</span>
+                        <span className={`text-3xl font-extrabold tabular-nums ${headingTextClass}`}>{combinedOverallScore}/100</span>
                         <span
                           className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
-                            overallScore <= 50
+                            combinedOverallScore <= 50
                               ? "bg-[#FEE2E2] text-[#991B1B]"
-                              : overallScore <= 65
+                              : combinedOverallScore <= 65
                               ? "bg-[#FEF3C7] text-[#92400E]"
-                              : overallScore <= 80
+                              : combinedOverallScore <= 80
                               ? "bg-[#CCE9E7] text-[#095858]"
                               : "bg-[#D1FAE5] text-[#065F46]"
                           }`}
                         >
                           {candidate.recommendation ||
-                            (overallScore <= 50
+                            (combinedOverallScore <= 50
                               ? "Not Recommended"
-                              : overallScore <= 65
+                              : combinedOverallScore <= 65
                               ? "Conditional"
-                              : overallScore <= 80
+                              : combinedOverallScore <= 80
                               ? "Recommended"
                               : "Highly Recommended")}
                         </span>
                       </div>
+                      <p className={`text-[11px] font-medium ${subTextClass}`}>
+                        Resume Match: <strong className={headingTextClass}>{matchScore}%</strong> ({scoringWeights.resume_weight}%) · Interview Score: <strong className={headingTextClass}>{overallScore}/100</strong> ({scoringWeights.interview_weight}%)
+                      </p>
                       <p className={`text-[11px] ${subTextClass}`}>
                         Interview conducted on{" "}
                         {candidate.interviewEndedAt
@@ -1176,28 +1190,31 @@ export default function ApplicationReviewWorkspace({
               <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-100 dark:border-[#22324A]">
                 <div>
                   <div className={`text-[11px] font-medium ${subTextClass}`}>Overall Score</div>
-                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${headingTextClass}`}>{overallScore}/100</div>
+                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${headingTextClass}`}>{combinedOverallScore}/100</div>
+                  <div className={`text-[10px] mt-0.5 ${subTextClass}`}>
+                    Match {matchScore}% · Interview {overallScore}/100
+                  </div>
                 </div>
                 <div>
                   <div className={`text-[11px] font-medium ${subTextClass}`}>Recommendation</div>
                   <div className="mt-1">
                     <span
                       className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold ${
-                        overallScore <= 50
+                        combinedOverallScore <= 50
                           ? "bg-[#FEE2E2] text-[#991B1B]"
-                          : overallScore <= 65
+                          : combinedOverallScore <= 65
                           ? "bg-[#FEF3C7] text-[#92400E]"
-                          : overallScore <= 80
+                          : combinedOverallScore <= 80
                           ? "bg-[#CCE9E7] text-[#095858]"
                           : "bg-[#D1FAE5] text-[#065F46]"
                       }`}
                     >
                       {candidate.recommendation ||
-                        (overallScore <= 50
+                        (combinedOverallScore <= 50
                           ? "Not Recommended"
-                          : overallScore <= 65
+                          : combinedOverallScore <= 65
                           ? "Conditional"
-                          : overallScore <= 80
+                          : combinedOverallScore <= 80
                           ? "Recommended"
                           : "Highly Recommended")}
                     </span>
@@ -1205,8 +1222,19 @@ export default function ApplicationReviewWorkspace({
                 </div>
               </div>
               <div className="pt-3 space-y-1.5">
-                <div className={`text-[11px] font-semibold ${subTextClass}`}>Key Observations</div>
-                <p className={`text-xs leading-relaxed ${bodyTextClass}`}>
+                <div className="flex items-center justify-between">
+                  <div className={`text-[11px] font-semibold ${subTextClass}`}>Key Observations</div>
+                  {(candidate.aiFeedback || "").length > 180 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowFullObservations((prev) => !prev)}
+                      className="text-[11px] font-bold text-[#0B6E6E] hover:text-[#234E4B] dark:text-[#4FB3AD] cursor-pointer"
+                    >
+                      {showFullObservations ? "Show less" : "Read more"}
+                    </button>
+                  )}
+                </div>
+                <p className={`text-xs leading-relaxed ${bodyTextClass} ${!showFullObservations ? "line-clamp-4" : ""}`}>
                   {candidate.aiFeedback || "The candidate completed the interview evaluation."}
                 </p>
               </div>
@@ -1332,58 +1360,80 @@ export default function ApplicationReviewWorkspace({
             </div>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs sm:text-sm">
+              {/* Top: Overall Score */}
               <div className="flex items-center justify-between py-2.5">
-                <span className={`font-medium ${bodyTextClass}`}>Overall Score</span>
+                <span className={`font-bold ${headingTextClass}`}>Overall Score</span>
                 <span
                   className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
-                    matchScore >= 80 ? "bg-[#10b981]" : matchScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                    combinedOverallScore >= 80 ? "bg-[#10b981]" : combinedOverallScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
                   }`}
                 >
-                  {matchScore}%
+                  {isInterviewDone ? `${combinedOverallScore}/100` : `${matchScore}%`}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between py-2.5">
-                <span className={`font-medium ${bodyTextClass}`}>Skills Match</span>
-                <span
-                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
-                    skillsScore >= 80 ? "bg-[#10b981]" : skillsScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
-                  }`}
-                >
-                  {skillsScore}%
-                </span>
+              {/* Match Score + Sub-points (Education, Skills, Experience) */}
+              <div className="py-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className={`font-semibold ${bodyTextClass}`}>Match Score</span>
+                  <span
+                    className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
+                      matchScore >= 80 ? "bg-[#10b981]" : matchScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                    }`}
+                  >
+                    {matchScore}%
+                  </span>
+                </div>
+
+                <div className="pl-3 ml-1 border-l-2 border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className={subTextClass}>• Education</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold text-white ${
+                        eduScore >= 80 ? "bg-[#10b981]" : eduScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                      }`}
+                    >
+                      {eduScore}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className={subTextClass}>• Skills</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold text-white ${
+                        skillsScore >= 80 ? "bg-[#10b981]" : skillsScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                      }`}
+                    >
+                      {skillsScore}%
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className={subTextClass}>• Experience</span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold text-white ${
+                        expScore >= 80 ? "bg-[#10b981]" : expScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                      }`}
+                    >
+                      {expScore}%
+                    </span>
+                  </div>
+                </div>
               </div>
 
+              {/* AI Interview Score */}
               <div className="flex items-center justify-between py-2.5">
-                <span className={`font-medium ${bodyTextClass}`}>Experience Match</span>
+                <span className={`font-semibold ${bodyTextClass}`}>AI Interview Score</span>
                 <span
                   className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
-                    expScore >= 80 ? "bg-[#10b981]" : expScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
+                    !isInterviewDone
+                      ? "bg-slate-400"
+                      : overallScore >= 80
+                      ? "bg-[#16A34A]"
+                      : overallScore > 50
+                      ? "bg-[#F59E0B]"
+                      : "bg-[#DC2626]"
                   }`}
                 >
-                  {expScore}%
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between py-2.5">
-                <span className={`font-medium ${bodyTextClass}`}>Education Match</span>
-                <span
-                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
-                    eduScore >= 80 ? "bg-[#10b981]" : eduScore >= 50 ? "bg-[#f59e0b]" : "bg-[#ef4444]"
-                  }`}
-                >
-                  {eduScore}%
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between py-2.5">
-                <span className={`font-medium ${bodyTextClass}`}>Interview Score</span>
-                <span
-                  className={`px-3 py-0.5 rounded-md text-xs font-bold text-white shadow-xs ${
-                    overallScore >= 80 ? "bg-[#16A34A]" : overallScore > 50 ? "bg-[#F59E0B]" : "bg-[#DC2626]"
-                  }`}
-                >
-                  {overallScore}/100
+                  {isInterviewDone ? `${overallScore}/100` : "Pending"}
                 </span>
               </div>
             </div>

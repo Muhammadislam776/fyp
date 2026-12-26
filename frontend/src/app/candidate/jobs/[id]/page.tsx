@@ -42,6 +42,7 @@ export default function JobDetailsPage() {
   const [applicantPhone, setApplicantPhone] = useState("");
   const [applicantLocation, setApplicantLocation] = useState<SelectedLocation | null>(null);
   const [conductedLanguage, setConductedLanguage] = useState("English");
+  const [ageBand, setAgeBand] = useState("");
   const [resumeFileName, setResumeFileName] = useState("");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
 
@@ -217,6 +218,9 @@ export default function JobDetailsPage() {
       formData.append("careerLevel", job.experience || "Entry Level");
       formData.append("resumeFileName", resumeFileName || "Resume.pdf");
       formData.append("conductedLanguage", conductedLanguage);
+      if (ageBand) {
+        formData.append("age_band", ageBand);
+      }
       if (resumeFile) {
         formData.append("resumeFile", resumeFile);
       }
@@ -857,25 +861,53 @@ export default function JobDetailsPage() {
                   </div>
                 </div>
 
-                {/* Interview Conducted Language Dropdown with floating label outline */}
-                <div className="relative">
-                  <span className="absolute -top-2.5 left-3 px-1 text-[11px] font-medium bg-white dark:bg-[#151f32] text-slate-600 dark:text-slate-400 z-10">
-                    Interview Conducted Language *
-                  </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Interview Conducted Language Dropdown */}
                   <div className="relative">
-                    <select
-                      value={conductedLanguage}
-                      onChange={(e) => setConductedLanguage(e.target.value)}
-                      className="w-full appearance-none px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131c2d] border border-slate-300 dark:border-slate-700/80 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors pr-10 cursor-pointer"
-                    >
-                      <option value="English">English</option>
-                      <option value="Arabic">Arabic</option>
-                      <option value="Urdu">Urdu</option>
-                    </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                      </svg>
+                    <span className="absolute -top-2.5 left-3 px-1 text-[11px] font-medium bg-white dark:bg-[#151f32] text-slate-600 dark:text-slate-400 z-10">
+                      Interview Conducted Language *
+                    </span>
+                    <div className="relative">
+                      <select
+                        value={conductedLanguage}
+                        onChange={(e) => setConductedLanguage(e.target.value)}
+                        className="w-full appearance-none px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131c2d] border border-slate-300 dark:border-slate-700/80 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors pr-10 cursor-pointer"
+                      >
+                        <option value="English">English</option>
+                        <option value="Arabic">Arabic</option>
+                        <option value="Urdu">Urdu</option>
+                      </select>
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Age Group (Optional Demographic Cohort) */}
+                  <div className="relative">
+                    <span className="absolute -top-2.5 left-3 px-1 text-[11px] font-medium bg-white dark:bg-[#151f32] text-slate-600 dark:text-slate-400 z-10">
+                      Age Group (Optional)
+                    </span>
+                    <div className="relative">
+                      <select
+                        value={ageBand}
+                        onChange={(e) => setAgeBand(e.target.value)}
+                        className="w-full appearance-none px-4 py-3 rounded-xl bg-slate-50 dark:bg-[#131c2d] border border-slate-300 dark:border-slate-700/80 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors pr-10 cursor-pointer"
+                      >
+                        <option value="">Auto-detect / Prefer not to say</option>
+                        <option value="u19">19 and under</option>
+                        <option value="20_29">20–29 Years</option>
+                        <option value="30_39">30–39 Years</option>
+                        <option value="40_49">40–49 Years</option>
+                        <option value="50_59">50+ Years</option>
+                      </select>
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
                     </div>
                   </div>
                 </div>

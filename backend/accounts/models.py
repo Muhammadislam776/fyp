@@ -110,3 +110,21 @@ class RecruiterProfile(models.Model):
 
     def __str__(self):
         return f"Recruiter Profile: {self.user.email}"
+
+
+class PlatformScoringConfig(models.Model):
+    """Singleton platform-wide scoring weightage controlled by System Admin."""
+    resume_weight = models.PositiveSmallIntegerField(default=40)
+    interview_weight = models.PositiveSmallIntegerField(default=60)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def get_active(cls) -> "PlatformScoringConfig":
+        obj, _ = cls.objects.get_or_create(
+            pk=1,
+            defaults={"resume_weight": 40, "interview_weight": 60},
+        )
+        return obj
+
+    def __str__(self):
+        return f"Scoring Weights (Resume {self.resume_weight}% / Interview {self.interview_weight}%)"

@@ -1,570 +1,358 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getStoredUser, type AuthUser } from "@/lib/auth";
-import {
-  useAdminTheme,
-  COLOR_SCHEMES,
-  type ColorScheme,
-  type CursorStyle,
-  type ThemeMode,
-} from "@/context/AdminThemeContext";
+import Link from "next/link";
+import { authenticatedFetch, getStoredUser, type AuthUser } from "@/lib/auth";
 
 export default function AdminSettingsPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [saveToast, setSaveToast] = useState<string | null>(null);
-
-  const {
-    theme,
-    setTheme,
-    colorScheme,
-    setColorScheme,
-    activeScheme,
-    cursorStyle,
-    setCursorStyle,
-  } = useAdminTheme();
+  const [resumeWeight, setResumeWeight] = useState<number>(40);
+  const [interviewWeight, setInterviewWeight] = useState<number>(60);
+  const [savingWeights, setSavingWeights] = useState(false);
+  const [weightsError, setWeightsError] = useState("");
 
   useEffect(() => {
     setUser(getStoredUser());
+    void (async () => {
+      try {
+        const res = await authenticatedFetch("/api/admin/scoring-weights/");
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.resume_weight === "number" && typeof data.interview_weight === "number") {
+            setResumeWeight(data.resume_weight);
+            setInterviewWeight(data.interview_weight);
+          }
+        }
+      } catch {
+        // keep defaults
+      }
+    })();
   }, []);
 
   const triggerToast = (msg: string) => {
     setSaveToast(msg);
-    setTimeout(() => setSaveToast(null), 2500);
+    window.setTimeout(() => setSaveToast(null), 3000);
   };
 
-  const handleModeChange = (mode: ThemeMode) => {
-    setTheme(mode);
-    triggerToast(
-      mode === "dark"
-        ? "Dark Mode فعال کر دیا گیا ہے (Dark Mode Activated)"
-        : "Light Mode فعال کر دیا گیا ہے (Light Mode Activated)"
-    );
-  };
-
-  const handleSchemeChange = (schemeKey: ColorScheme) => {
-    setColorScheme(schemeKey);
-    const item = COLOR_SCHEMES[schemeKey];
-    triggerToast(`Color Scheme: ${item.name} (${item.nameUrdu}) منتخب ہو گئی`);
-  };
-
-  const handleCursorChange = (cursorKey: CursorStyle) => {
-    setCursorStyle(cursorKey);
-    const label =
-      cursorKey === "circular"
-        ? "Circular Cursor"
-        : cursorKey === "dot"
-        ? "Glowing Dot Cursor"
-        : cursorKey === "crosshair"
-        ? "Crosshair Cursor"
-        : "Simple Pointer";
-    triggerToast(`Cursor Style: ${label} فعال ہو گیا`);
-  };
-
-  const handleResetDefaults = () => {
-    setTheme("light");
-    setColorScheme("blue");
-    setCursorStyle("simple");
-    triggerToast("تمام ظاہری ترتیبات ڈیفالٹ پر ری سیٹ ہو گئیں (Reset to Defaults)");
-  };
+  async function handleSaveWeights(e: React.FormEvent) {
+    e.preventDefault();
+    setWeightsError("");
+    if (resumeWeight + interviewWeight !== 100) {
+      setWeightsError("Resume Match % and Interview Score % must equal 100%.");
+      return;
+    }
+    setSavingWeights(true);
+    try {
+      const res = await authenticatedFetch("/api/admin/scoring-weights/", {
+        method: "PUT",
+        body: JSON.stringify({
+          resume_weight: resumeWeight,
+          interview_weight: interviewWeight,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWeightsError(data?.error || "Could not update scoring weights.");
+        return;
+      }
+      triggerToast(`Scoring weights updated: ${resumeWeight}% Resume + ${interviewWeight}% Interview`);
+    } catch {
+      setWeightsError("Server unreachable while saving scoring weights.");
+    } finally {
+      setSavingWeights(false);
+    }
+  }
 
   return (
-    <div className="space-y-6 pb-16 max-w-5xl">
+    <div className="space-y-6 pb-16 max-w-6xl animate-in fade-in duration-300">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900">
-            Admin System Settings & Personalization
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#234E4B]">
+            Scoring &amp; System Settings
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            سسٹم کی تھیم، کلر سکیم، کرسر اسٹائل اور انتظامی پالیسیاں تبدیل کریں۔
+          <p className="mt-1 text-xs sm:text-sm text-[#5A827F]">
+            Configure platform evaluation weightage, administrator access controls, and recruiter governance policies.
           </p>
         </div>
-
-        {/* Quick Reset Button */}
-        <button
-          type="button"
-          onClick={handleResetDefaults}
-          className="self-start sm:self-auto px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 hover:text-slate-900 rounded-xl transition shadow-xs flex items-center gap-2"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
-          </svg>
-          <span>ڈیفالٹ پر ری سیٹ کریں (Reset Defaults)</span>
-        </button>
+        <span className="self-start sm:self-auto inline-flex items-center gap-2 rounded-full border border-[#DDD0CB] bg-[#FAF6F4] px-3.5 py-1.5 text-xs font-bold text-[#234E4B] shadow-xs">
+          <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+          <span>Policy Engine Active</span>
+        </span>
       </div>
 
-      {/* Floating Save Notification Toast */}
+      {/* Save Confirmation Toast */}
       {saveToast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span className="text-xs font-semibold">{saveToast}</span>
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#234E4B] text-white px-5 py-3 text-xs font-bold shadow-2xl border border-[#1B3D3B] animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <span className="h-2 w-2 rounded-full bg-emerald-400" />
+          <span>{saveToast}</span>
         </div>
       )}
 
-      {/* ─── SECTION 1: Theme & Display Appearance ───────────────────────────── */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+      {/* Card 1: Overall Performance Score Weightage */}
+      <section className="relative overflow-hidden rounded-3xl border border-[#DDD0CB] bg-white p-6 sm:p-7 shadow-xs hover:shadow-md transition-all duration-300 space-y-5">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#234E4B] via-[#0E8A85] to-[#EC6745]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE0DC] pb-4">
           <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-xs transition-colors duration-200"
-              style={{ backgroundColor: activeScheme.activeBg }}
-            >
+            <div className="w-10 h-10 rounded-xl bg-[#E6F4F3] text-[#0B6E6E] flex items-center justify-center shrink-0">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="5" />
-                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                <path d="M12 20V10M18 20V4M6 20v-4" />
               </svg>
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                تھیم اور موڈ سلیکٹر (Theme Mode: Light / Dark)
+              <h2 className="text-base font-extrabold text-[#234E4B]">
+                Overall Performance Score Weightage
               </h2>
-              <p className="text-xs text-slate-400">
-                ٹاپ نیویگیشن کے سن (Sun) آئیکون یا یہاں سے لائٹ اور ڈارک موڈ تبدیل کریں۔
+              <p className="text-xs text-[#5A827F] mt-0.5">
+                Define how Resume Match % and Interview Score % combine into the final Overall Score across Recruiter and Candidate portals.
               </p>
             </div>
           </div>
-          <span
-            className="text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider"
-            style={{ backgroundColor: activeScheme.lightBg, color: activeScheme.primary }}
-          >
-            {theme === "dark" ? "Dark Active 🌙" : "Light Active ☀️"}
+          <span className="rounded-full bg-[#E6F4F3] dark:bg-[#1A273D] text-[#095858] dark:text-[#4FB3AD] border border-transparent dark:border-[#22324A] px-3.5 py-1 text-xs font-extrabold tabular-nums">
+            Total Weight: {resumeWeight + interviewWeight}%
           </span>
         </div>
 
-        {/* Light vs Dark Mode Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {/* Light Mode Card */}
-          <div
-            onClick={() => handleModeChange("light")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex items-center gap-4 ${
-              theme === "light"
-                ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                : "border-slate-200 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 shrink-0">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="5" />
-                <line x1="12" y1="1" x2="12" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="23" />
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                <line x1="1" y1="12" x2="3" y2="12" />
-                <line x1="21" y1="12" x2="23" y2="12" />
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-              </svg>
-            </div>
-            <div className="flex-1">
+        <form onSubmit={handleSaveWeights} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-[#E5DCD6] dark:border-[#22324A] bg-[#FAF6F4] dark:bg-[#1A273D] p-4 space-y-3 hover:border-[#234E4B]/40 transition">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-900">Light Mode (روشن موڈ)</h3>
-                {theme === "light" && (
-                  <span className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                    ✓
-                  </span>
-                )}
+                <label htmlFor="resume-weight" className="text-xs font-bold text-[#234E4B] dark:text-slate-100">
+                  Resume Match Weight (%)
+                </label>
+                <span className="text-base font-black text-[#0B6E6E] dark:text-[#4FB3AD] tabular-nums">{resumeWeight}%</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                روشن سفید بیک گراؤنڈ، دن کے وقت کام کرنے کے لیے بہترین۔
-              </p>
+              <input
+                id="resume-weight"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={resumeWeight}
+                onChange={(e) => {
+                  const val = Math.min(100, Math.max(0, Number(e.target.value)));
+                  setResumeWeight(val);
+                  setInterviewWeight(100 - val);
+                }}
+                className="w-full accent-[#234E4B] cursor-pointer"
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={resumeWeight}
+                onChange={(e) => {
+                  const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                  setResumeWeight(val);
+                  setInterviewWeight(100 - val);
+                }}
+                className="w-full rounded-xl border border-[#DDD0CB] bg-white px-3.5 py-2 text-xs font-bold text-[#234E4B] outline-none focus:border-[#234E4B]"
+              />
             </div>
-          </div>
 
-          {/* Dark Mode Card */}
-          <div
-            onClick={() => handleModeChange("dark")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex items-center gap-4 ${
-              theme === "dark"
-                ? "border-slate-800 bg-slate-900 text-white shadow-sm"
-                : "border-slate-200 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-amber-400 shrink-0">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-            </div>
-            <div className="flex-1">
+            <div className="rounded-2xl border border-[#E5DCD6] dark:border-[#22324A] bg-[#FAF6F4] dark:bg-[#1A273D] p-4 space-y-3 hover:border-[#EC6745]/50 transition">
               <div className="flex items-center justify-between">
-                <h3 className={`text-xs font-bold ${theme === "dark" ? "text-white" : "text-slate-900"}`}>
-                  Dark Mode (ڈارک موڈ)
-                </h3>
-                {theme === "dark" && (
-                  <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-900 flex items-center justify-center text-[10px] font-black">
-                    ✓
-                  </span>
-                )}
+                <label htmlFor="interview-weight" className="text-xs font-bold text-[#234E4B] dark:text-slate-100">
+                  Interview Score Weight (%)
+                </label>
+                <span className="text-base font-black text-[#EC6745] tabular-nums">{interviewWeight}%</span>
               </div>
-              <p className={`text-[11px] mt-0.5 ${theme === "dark" ? "text-slate-300" : "text-slate-500"}`}>
-                سلیٹ نیوی نائٹ موڈ، آنکھوں کے سکون کے لیے بہترین۔
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── SECTION 2: Accent Color Schemes ─────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs space-y-5">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-xs transition-colors duration-200"
-              style={{ backgroundColor: activeScheme.activeBg }}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
-                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
-                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
-                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
-                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                کلر سکیم سلیکٹر (Accent Color Schemes)
-              </h2>
-              <p className="text-xs text-slate-400">
-                ایڈمن پورٹل کے بٹنز، ایکٹو لنکس اور گراف اینیمیشنز کا رنگ تبدیل کریں۔
-              </p>
+              <input
+                id="interview-weight"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={interviewWeight}
+                onChange={(e) => {
+                  const val = Math.min(100, Math.max(0, Number(e.target.value)));
+                  setInterviewWeight(val);
+                  setResumeWeight(100 - val);
+                }}
+                className="w-full accent-[#EC6745] cursor-pointer"
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={interviewWeight}
+                onChange={(e) => {
+                  const val = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                  setInterviewWeight(val);
+                  setResumeWeight(100 - val);
+                }}
+                className="w-full rounded-xl border border-[#DDD0CB] bg-white px-3.5 py-2 text-xs font-bold text-[#234E4B] outline-none focus:border-[#EC6745]"
+              />
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span
-              className="w-3.5 h-3.5 rounded-full"
-              style={{ backgroundColor: activeScheme.activeBg }}
-            />
-            <span className="text-xs font-bold text-slate-700">{activeScheme.name}</span>
-          </div>
-        </div>
+          {weightsError && (
+            <p role="alert" className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs font-semibold text-rose-700">
+              {weightsError}
+            </p>
+          )}
 
-        {/* 6 Palette Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {(Object.keys(COLOR_SCHEMES) as ColorScheme[]).map((key) => {
-            const item = COLOR_SCHEMES[key];
-            const isSelected = colorScheme === key;
-
-            return (
-              <div
-                key={key}
-                onClick={() => handleSchemeChange(key)}
-                className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex items-center justify-between group ${
-                  isSelected
-                    ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                    : "border-slate-100 hover:border-slate-300 bg-white"
-                }`}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="rounded-xl bg-[#FAF6F4] dark:bg-[#1A273D] border border-[#E5DCD6] dark:border-[#22324A] px-3.5 py-2 text-[11px] font-medium text-[#3E6B68] dark:text-slate-300">
+              Active Formula:{" "}
+              <code className="font-bold text-[#234E4B] dark:text-white">
+                round({resumeWeight}% × Resume Match + {interviewWeight}% × Interview Score)
+              </code>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setResumeWeight(40);
+                  setInterviewWeight(60);
+                  setWeightsError("");
+                }}
+                className="rounded-xl border border-[#DDD0CB] bg-white px-4 py-2 text-xs font-semibold text-[#234E4B] hover:bg-[#FAF6F4] transition cursor-pointer"
               >
-                <div className="flex items-center gap-3">
-                  {/* Dual Color Swatch Circle */}
-                  <div className="relative">
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-xs shadow-xs transition-transform group-hover:scale-105"
-                      style={{
-                        backgroundColor: item.activeBg,
-                        boxShadow: `0 4px 12px ${item.glow}`,
-                      }}
-                    >
-                      {isSelected ? "✓" : ""}
-                    </div>
-                  </div>
+                Reset (40 / 60)
+              </button>
+              <button
+                type="submit"
+                disabled={savingWeights}
+                className="rounded-xl bg-[#EC6745] hover:bg-[#D95636] px-5 py-2 text-xs font-bold text-white shadow-xs disabled:opacity-50 transition cursor-pointer"
+              >
+                {savingWeights ? "Saving..." : "Save Scoring Weights"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
 
-                  <div>
-                    <h3 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                      <span>{item.name}</span>
-                      <span className="text-[10px] text-slate-400 font-normal">({item.nameUrdu})</span>
-                    </h3>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <span
-                        className="text-[10px] font-bold px-2 py-0.5 rounded-md"
-                        style={{ backgroundColor: item.lightBg, color: item.primary }}
-                      >
-                        {item.activeBg}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className="w-4 h-4 rounded-full border-2 flex items-center justify-center"
-                  style={{
-                    borderColor: isSelected ? item.activeBg : "#cbd5e1",
-                    backgroundColor: isSelected ? item.activeBg : "transparent",
-                  }}
-                >
-                  {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ─── SECTION 3: Cursor Style Settings ────────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-xs transition-colors duration-200"
-              style={{ backgroundColor: activeScheme.activeBg }}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-                <path d="M13 13l6 6" />
-              </svg>
+      {/* 2-Column Governance Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Card 2: Master Administrator Account */}
+        <section className="rounded-3xl border border-[#DDD0CB] bg-white p-6 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 space-y-4">
+          <div className="flex items-center gap-3.5 border-b border-[#EAE0DC] dark:border-[#22324A] pb-4">
+            <div className="w-11 h-11 rounded-2xl bg-[#234E4B] text-white flex items-center justify-center font-extrabold text-sm shadow-xs shrink-0">
+              AD
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                کرسر اسٹائل ترتیبات (Mouse Cursor Settings)
-              </h2>
-              <p className="text-xs text-slate-400">
-                سمپل، سرکلر (Circular Glow)، ڈاٹ یا کراس ہیئر کرسر منتخب کریں۔
-              </p>
+              <h2 className="text-base font-extrabold text-[#234E4B] dark:text-white">Master Administrator Account</h2>
+              <p className="text-xs text-[#5A827F] dark:text-slate-300">Strict single-admin policy enforced across database and APIs.</p>
             </div>
           </div>
 
-          <span
-            className="text-[11px] font-bold px-3 py-1 rounded-full uppercase tracking-wider"
-            style={{ backgroundColor: activeScheme.lightBg, color: activeScheme.primary }}
-          >
-            {cursorStyle.toUpperCase()} CURSOR
-          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-[#E5DCD6] dark:border-[#22324A] bg-[#FAF6F4] dark:bg-[#1A273D] p-3.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#5A827F] dark:text-slate-400 block">Admin Email</span>
+              <span className="mt-1 block text-xs font-extrabold text-[#234E4B] dark:text-white break-all">
+                {user?.email || "admin@example.com"}
+              </span>
+            </div>
+            <div className="rounded-2xl border border-[#E5DCD6] dark:border-[#22324A] bg-[#FAF6F4] dark:bg-[#1A273D] p-3.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#5A827F] dark:text-slate-400 block">Access Role</span>
+              <span className="mt-1 block text-xs font-extrabold text-[#234E4B] dark:text-white">
+                Fixed Master Admin (Superuser)
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/40 p-3.5 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+            <strong>Security Guarantee:</strong> Only one designated administrator account (<code className="font-bold">admin@example.com</code>) exists. Public registration and role selection endpoints strictly prohibit privilege escalation.
+          </div>
+        </section>
+
+        {/* Card 3: Recruiter Gatekeeping & Approval Policy */}
+        <section className="rounded-3xl border border-[#DDD0CB] bg-white p-6 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between space-y-4">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[#EAE0DC] dark:border-[#22324A] pb-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#234E4B] dark:text-white">Recruiter Gatekeeping &amp; Approval Policy</h2>
+                <p className="text-xs text-[#5A827F] dark:text-slate-300">Controlled onboarding workflow for employer accounts.</p>
+              </div>
+              <Link
+                href="/admin/recruiters"
+                className="rounded-xl bg-[#E6F4F3] dark:bg-[#1A273D] px-3 py-1.5 text-xs font-bold text-[#0B6E6E] dark:text-[#4FB3AD] hover:bg-[#0B6E6E] hover:text-white transition shrink-0"
+              >
+                Manage →
+              </Link>
+            </div>
+
+            <ol className="space-y-3 text-xs text-[#3E6B68] dark:text-slate-300">
+              <li className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[#92400E] font-extrabold text-[11px]">
+                  1
+                </span>
+                <div>
+                  <strong className="text-[#234E4B] dark:text-white">Pending Status:</strong> Newly registered recruiter accounts enter <code className="rounded bg-[#FAF6F4] dark:bg-[#1A273D] px-1.5 py-0.5 font-semibold text-[#234E4B] dark:text-amber-300">pending</code> review by default.
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FEF3C7] text-[#92400E] font-extrabold text-[11px]">
+                  2
+                </span>
+                <div>
+                  <strong className="text-[#234E4B]">Access Lockout:</strong> Pending recruiters cannot publish jobs or view candidate resumes until verified.
+                </div>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#D1FAE5] text-[#065F46] font-extrabold text-[11px]">
+                  3
+                </span>
+                <div>
+                  <strong className="text-[#234E4B]">Admin Approval:</strong> Clicking <strong>Approve</strong> grants full hiring and interview management access immediately.
+                </div>
+              </li>
+            </ol>
+          </div>
+        </section>
+      </div>
+
+      {/* Card 4: Evaluation & Eligibility Tiers Reference */}
+      <section className="rounded-3xl border border-[#DDD0CB] bg-white p-6 shadow-xs hover:shadow-md transition-all duration-300 space-y-4">
+        <div className="border-b border-[#EAE0DC] dark:border-[#22324A] pb-3.5">
+          <h2 className="text-base font-extrabold text-[#234E4B] dark:text-white">Automated Interview Eligibility Tiers</h2>
+          <p className="text-xs text-[#5A827F] dark:text-slate-300">
+            Standardized thresholds governing candidate screening and interview routing.
+          </p>
         </div>
 
-        {/* 4 Cursor Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {/* 1. Simple Pointer */}
-          <div
-            onClick={() => handleCursorChange("simple")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between ${
-              cursorStyle === "simple"
-                ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                : "border-slate-100 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
-                </svg>
-              </div>
-              {cursorStyle === "simple" && (
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                  ✓
-                </span>
-              )}
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">Simple Pointer</h3>
-              <p className="text-[10px] text-slate-500 mt-1">عام معیاری ونڈوز ماؤس تیر (Standard)</p>
-            </div>
-          </div>
-
-          {/* 2. Circular Glow Cursor */}
-          <div
-            onClick={() => handleCursorChange("circular")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between ${
-              cursorStyle === "circular"
-                ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                : "border-slate-100 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
-                style={{ backgroundColor: activeScheme.activeBg }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="8" />
-                  <circle cx="12" cy="12" r="2" fill="currentColor" />
-                </svg>
-              </div>
-              {cursorStyle === "circular" && (
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                  ✓
-                </span>
-              )}
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">Circular Ring</h3>
-              <p className="text-[10px] text-slate-500 mt-1">جدید سرکلر رنگ + سینٹر ڈاٹ فالور</p>
-            </div>
-          </div>
-
-          {/* 3. Glowing Dot Cursor */}
-          <div
-            onClick={() => handleCursorChange("dot")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between ${
-              cursorStyle === "dot"
-                ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                : "border-slate-100 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
-                style={{ backgroundColor: activeScheme.activeBg }}
-              >
-                <div className="w-3 h-3 rounded-full bg-white shadow-lg animate-pulse" />
-              </div>
-              {cursorStyle === "dot" && (
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                  ✓
-                </span>
-              )}
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">Glowing Dot</h3>
-              <p className="text-[10px] text-slate-500 mt-1">خوبصورت منیملسٹ چمکتا نقطہ</p>
-            </div>
-          </div>
-
-          {/* 4. Tech Crosshair */}
-          <div
-            onClick={() => handleCursorChange("crosshair")}
-            className={`p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200 flex flex-col justify-between ${
-              cursorStyle === "crosshair"
-                ? "border-slate-800 bg-slate-50/70 shadow-sm"
-                : "border-slate-100 hover:border-slate-300 bg-white"
-            }`}
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <line x1="12" y1="2" x2="12" y2="22" />
-                  <line x1="2" y1="12" x2="22" y2="12" />
-                </svg>
-              </div>
-              {cursorStyle === "crosshair" && (
-                <span className="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-black">
-                  ✓
-                </span>
-              )}
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-slate-900">Tech Crosshair</h3>
-              <p className="text-[10px] text-slate-500 mt-1">پریسیشن کراس ہیئر پوائنٹر</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Interactive Cursor Testing Playground */}
-        <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              کرسر ٹیسٹ زون (Interactive Cursor Playground)
-            </span>
-            <span className="text-[11px] text-slate-400">
-              یہاں ماؤس لے جائیں اور بٹنز پر ہوور چیک کریں
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition transform hover:scale-105 active:scale-95"
-              style={{ backgroundColor: activeScheme.activeBg }}
+          {[
+            {
+              range: "0% – 50%",
+              tier: "Not Recommended",
+              rule: "Not eligible — no interview conducted.",
+              badge: "bg-[#FEE2E2] text-[#991B1B]",
+            },
+            {
+              range: "51% – 65%",
+              tier: "Conditional",
+              rule: "Sent to Recruiter for manual approval.",
+              badge: "bg-[#FEF3C7] text-[#92400E]",
+            },
+            {
+              range: "66% – 80%",
+              tier: "Recommended",
+              rule: "Automatically approved for interview.",
+              badge: "bg-[#CCE9E7] text-[#095858]",
+            },
+            {
+              range: "81% – 100%",
+              tier: "Highly Recommended",
+              rule: "Priority auto-approval for interview.",
+              badge: "bg-[#D1FAE5] text-[#065F46]",
+            },
+          ].map((item) => (
+            <div
+              key={item.tier}
+              className="rounded-2xl border border-[#E5DCD6] dark:border-[#22324A] bg-[#FAF6F4] dark:bg-[#1A273D] p-4 space-y-2 hover:-translate-y-0.5 hover:shadow-sm transition-all"
             >
-              Hover Test Button 1
-            </button>
-
-            <button
-              type="button"
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition transform hover:scale-105 active:scale-95"
-            >
-              Secondary Button
-            </button>
-
-            <input
-              type="text"
-              readOnly
-              value="Interactive Input Test..."
-              className="px-3 py-2 rounded-xl text-xs bg-white border border-slate-200 text-slate-600 focus:outline-hidden"
-            />
-
-            <span
-              className="px-3 py-1.5 rounded-full text-xs font-bold"
-              style={{ backgroundColor: activeScheme.lightBg, color: activeScheme.primary }}
-            >
-              Badge Tag
-            </span>
-          </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-black text-[#234E4B] dark:text-white tabular-nums">{item.range}</span>
+                <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${item.badge}`}>{item.tier}</span>
+              </div>
+              <p className="text-xs text-[#3E6B68] dark:text-slate-300 leading-relaxed">{item.rule}</p>
+            </div>
+          ))}
         </div>
-      </div>
-
-      {/* ─── SECTION 4: Fixed Master Admin Account ────────────────────────────── */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs space-y-5">
-        <div className="flex items-center gap-3">
-          <div
-            className="h-10 w-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-xs"
-            style={{ backgroundColor: activeScheme.primary }}
-          >
-            AD
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">Master Administrator Account</h2>
-            <p className="text-xs text-slate-400">Strict single-admin policy enforced across database and APIs.</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Admin Email
-            </span>
-            <span className="text-xs font-bold text-slate-900 mt-1 block">
-              {user?.email || "admin@example.com"}
-            </span>
-          </div>
-
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Access Role
-            </span>
-            <span className="text-xs font-bold mt-1 block" style={{ color: activeScheme.primary }}>
-              Fixed Master Admin (Superuser)
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-800 leading-relaxed">
-          <strong>Security Guarantee:</strong> By system design, only exactly one administrator account (<code className="bg-emerald-100 px-1 py-0.5 rounded text-emerald-900">admin@example.com</code>) exists. Regular registration and role selection APIs explicitly prohibit creating or escalating to admin privilege.
-        </div>
-      </div>
-
-      {/* ─── SECTION 5: Recruiter Governance Policy ───────────────────────────── */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-xs space-y-4">
-        <h2 className="text-sm font-bold text-slate-900">Recruiter Gatekeeping & Approval Policy</h2>
-        <ul className="space-y-3 text-xs leading-relaxed text-slate-600">
-          <li className="flex items-start gap-2.5">
-            <span className="h-5 w-5 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-              1
-            </span>
-            <span>
-              <strong>Pending Status:</strong> When a recruiter registers, their account is placed into{" "}
-              <code className="bg-slate-100 px-1 py-0.5 rounded font-semibold text-slate-800">pending</code> status by default.
-            </span>
-          </li>
-          <li className="flex items-start gap-2.5">
-            <span className="h-5 w-5 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-              2
-            </span>
-            <span>
-              <strong>Login Lockout:</strong> Pending recruiters are held at the verification waiting screen and cannot post jobs or access candidate data.
-            </span>
-          </li>
-          <li className="flex items-start gap-2.5">
-            <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-              3
-            </span>
-            <span>
-              <strong>Admin Approval:</strong> Once you click <strong className="text-emerald-700">Approve</strong> in the admin panel, the recruiter is granted full platform hiring access immediately.
-            </span>
-          </li>
-        </ul>
-      </div>
+      </section>
     </div>
   );
 }

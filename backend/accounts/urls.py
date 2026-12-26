@@ -16,6 +16,7 @@ from .views import (
     RecruiterProfileView,
     ProfilePictureUploadView,
 )
+from .admin_views import PublicScoringWeightsView
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
@@ -44,5 +45,6 @@ urlpatterns = [
         ProfilePictureUploadView.as_view(),
         name="profile-avatar-upload",
     ),
+    path("scoring-weights/", PublicScoringWeightsView.as_view(), name="public_scoring_weights"),
     path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 ]

@@ -164,7 +164,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={togglePin}
                 title={isPinned ? "Unpin sidebar (auto-collapse)" : "Pin sidebar"}
-                className="hidden lg:flex items-center justify-center w-7 h-7 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer"
+                className="hidden lg:flex items-center justify-center w-7 h-7 text-[#F3ECE9]/70 hover:text-white rounded-full hover:bg-[#1B3D3B] transition cursor-pointer"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <circle cx="12" cy="12" r="8" />
@@ -176,7 +176,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="lg:hidden p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              className="lg:hidden p-1.5 text-[#F3ECE9]/70 hover:text-white rounded-lg hover:bg-[#1B3D3B]"
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M18 6L6 18M6 6l12 12" />
@@ -191,13 +191,13 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setCandidatesMenuOpen(!candidatesMenuOpen)}
-                className={`w-full flex items-center rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer ${
+                className={`w-full flex items-center rounded-xl text-xs font-semibold text-[#F3ECE9]/90 hover:bg-[#1B3D3B] hover:text-white transition cursor-pointer ${
                   isExpanded ? "justify-between px-3 py-2.5" : "justify-center p-2.5"
                 }`}
                 title="Candidates"
               >
                 <div className="flex items-center gap-3">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="text-slate-500 shrink-0">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="text-[#F3ECE9]/80 shrink-0">
                     <polyline points="17 1 21 5 17 9" />
                     <path d="M3 11V9a4 4 0 0 1 4-4h14" />
                     <polyline points="7 23 3 19 7 15" />
@@ -213,7 +213,7 @@ function CandidateShell({ children }: { children: React.ReactNode }) {
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2"
-                    className={`text-slate-400 transition-transform ${candidatesMenuOpen ? "rotate-180" : ""}`}
+                    className={`text-[#F3ECE9]/70 transition-transform ${candidatesMenuOpen ? "rotate-180" : ""}`}
                   >
                     <polyline points="6 9 12 15 18 9" />
                   </svg>

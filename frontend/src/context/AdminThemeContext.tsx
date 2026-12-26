@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-export type ThemeMode = "light" | "dark";
+export type ThemeMode = "light" | "dark" | "system";
 export type ColorScheme = "blue" | "emerald" | "teal" | "rose" | "orange" | "cyan";
 export type CursorStyle = "simple" | "circular" | "dot" | "crosshair";
 
@@ -96,6 +96,7 @@ export const COLOR_SCHEMES: Record<ColorScheme, ColorSchemeOption> = {
 
 interface AdminThemeContextType {
   theme: ThemeMode;
+  appliedDark: boolean;
   toggleTheme: () => void;
   setTheme: (mode: ThemeMode) => void;
   colorScheme: ColorScheme;
@@ -109,6 +110,7 @@ const AdminThemeContext = createContext<AdminThemeContextType | undefined>(undef
 
 export function AdminThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [appliedDark, setAppliedDark] = useState(false);
   const [colorScheme, setColorSchemeState] = useState<ColorScheme>("blue");
   const [cursorStyle, setCursorStyleState] = useState<CursorStyle>("simple");
   const [mounted, setMounted] = useState(false);
@@ -117,7 +119,7 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
     // Read from localStorage on client mount
     try {
       const storedTheme = localStorage.getItem("admin_theme_mode") as ThemeMode | null;
-      if (storedTheme === "light" || storedTheme === "dark") {
+      if (storedTheme === "light" || storedTheme === "dark" || storedTheme === "system") {
         setThemeState(storedTheme);
       }
       const storedScheme = localStorage.getItem("admin_color_scheme") as ColorScheme | null;
@@ -134,6 +136,18 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateResolved = () => {
+      const isDark = theme === "dark" || (theme === "system" && mediaQuery.matches);
+      setAppliedDark(isDark);
+      document.documentElement.classList.toggle("dark", isDark);
+    };
+    updateResolved();
+    mediaQuery.addEventListener("change", updateResolved);
+    return () => mediaQuery.removeEventListener("change", updateResolved);
+  }, [theme]);
+
   const setTheme = (mode: ThemeMode) => {
     setThemeState(mode);
     try {
@@ -143,7 +157,7 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
 
   const toggleTheme = () => {
     setThemeState((prev) => {
-      const next = prev === "light" ? "dark" : "light";
+      const next: ThemeMode = prev === "light" ? "dark" : prev === "dark" ? "system" : "light";
       try {
         localStorage.setItem("admin_theme_mode", next);
       } catch {}
@@ -171,6 +185,7 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
     <AdminThemeContext.Provider
       value={{
         theme,
+        appliedDark,
         toggleTheme,
         setTheme,
         colorScheme,
@@ -181,7 +196,7 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
       }}
     >
       <div
-        className={theme === "dark" ? "admin-dark-mode" : "admin-light-mode"}
+        className={appliedDark ? "admin-dark-mode" : "admin-light-mode"}
         style={
           {
             "--admin-primary": activeScheme.primary,

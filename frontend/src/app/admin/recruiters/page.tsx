@@ -31,6 +31,8 @@ export default function AdminRecruitersPage() {
   const [contactSubject, setContactSubject] = useState("Update from SmartHire Administration");
   const [contactMessage, setContactMessage] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Recruiter | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchRecruiters = useCallback(async () => {
     setLoading(true);
@@ -114,6 +116,28 @@ export default function AdminRecruitersPage() {
       setToast("Could not reach email server.");
     } finally {
       setSendingEmail(false);
+    }
+  }
+
+  async function handleDeleteRecruiter() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await authenticatedFetch(`/api/admin/recruiters/${deleteTarget.id}/delete/`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setToast(`Recruiter "${deleteTarget.full_name}" has been removed.`);
+        setRecruiters((prev) => prev.filter((r) => r.id !== deleteTarget.id));
+        setDeleteTarget(null);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setToast(data?.error || "Failed to delete recruiter.");
+      }
+    } catch {
+      setToast("Server unreachable while deleting recruiter.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -215,12 +239,12 @@ export default function AdminRecruitersPage() {
           </div>
         ) : (
           <div className="divide-y divide-slate-100 overflow-x-auto">
-            <div className="grid grid-cols-12 pb-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider min-w-[800px]">
+            <div className="grid grid-cols-12 pb-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider min-w-[960px] gap-2">
               <div className="col-span-3">Recruiter & Company</div>
               <div className="col-span-3">Contact & Email</div>
-              <div className="col-span-2">Joined Date</div>
+              <div className="col-span-1">Joined</div>
               <div className="col-span-2">Status</div>
-              <div className="col-span-2 text-right">Approval Actions</div>
+              <div className="col-span-3 text-right">Approval Actions</div>
             </div>
 
             {recruiters.map((recruiter) => {
@@ -229,7 +253,7 @@ export default function AdminRecruitersPage() {
               const isRejected = recruiter.recruiter_status === "rejected";
 
               return (
-                <div key={recruiter.id} className="grid grid-cols-12 py-4 items-center gap-2 min-w-[800px]">
+                <div key={recruiter.id} className="grid grid-cols-12 py-4 items-center gap-2 min-w-[960px]">
                   {/* Recruiter & Company */}
                   <div className="col-span-3 flex items-center gap-3 min-w-0">
                     <div className="h-10 w-10 rounded-xl bg-[#0B6E6E] text-white flex items-center justify-center font-bold text-sm shrink-0">
@@ -264,7 +288,7 @@ export default function AdminRecruitersPage() {
                   </div>
 
                   {/* Date Joined */}
-                  <div className="col-span-2 text-xs text-slate-500 font-medium">
+                  <div className="col-span-1 text-xs text-slate-500 font-medium whitespace-nowrap">
                     {recruiter.date_joined}
                   </div>
 
@@ -293,7 +317,7 @@ export default function AdminRecruitersPage() {
                   </div>
 
                   {/* Approval & Contact Actions */}
-                  <div className="col-span-2 flex flex-wrap items-center justify-end gap-1.5">
+                  <div className="col-span-3 flex flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => {
@@ -301,7 +325,7 @@ export default function AdminRecruitersPage() {
                         setContactSubject(`SmartHire Administration — ${recruiter.company_name}`);
                         setContactMessage(`Hello ${recruiter.full_name},\n\n`);
                       }}
-                      className="rounded-lg border border-[#234E4B]/30 bg-[#F3ECE9]/60 px-2.5 py-1.5 text-xs font-semibold text-[#234E4B] hover:bg-[#234E4B] hover:text-white transition cursor-pointer"
+                      className="inline-flex items-center justify-center rounded-lg border border-[#234E4B]/25 bg-[#F3ECE9]/70 px-3 py-1.5 text-xs font-semibold text-[#234E4B] whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#234E4B] hover:text-white hover:shadow-sm active:scale-95 cursor-pointer"
                     >
                       Message
                     </button>
@@ -310,14 +334,14 @@ export default function AdminRecruitersPage() {
                         <button
                           type="button"
                           onClick={() => void handleApprove(recruiter.id, recruiter.full_name)}
-                          className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition cursor-pointer"
+                          className="inline-flex items-center justify-center rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#047857] hover:shadow-sm active:scale-95 cursor-pointer"
                         >
                           Approve
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleReject(recruiter.id, recruiter.full_name)}
-                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition cursor-pointer"
+                          className="inline-flex items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-rose-600 hover:border-rose-600 hover:text-white hover:shadow-sm active:scale-95 cursor-pointer"
                         >
                           Reject
                         </button>
@@ -326,7 +350,7 @@ export default function AdminRecruitersPage() {
                       <button
                         type="button"
                         onClick={() => void handleReject(recruiter.id, recruiter.full_name)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer"
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 hover:shadow-sm active:scale-95 cursor-pointer"
                       >
                         Revoke
                       </button>
@@ -334,11 +358,25 @@ export default function AdminRecruitersPage() {
                       <button
                         type="button"
                         onClick={() => void handleApprove(recruiter.id, recruiter.full_name)}
-                        className="rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-[#047857] transition cursor-pointer"
+                        className="inline-flex items-center justify-center rounded-lg bg-[#059669] px-3 py-1.5 text-xs font-bold text-white shadow-xs whitespace-nowrap transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#047857] hover:shadow-sm active:scale-95 cursor-pointer"
                       >
                         Re-Approve
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(recruiter)}
+                      title={`Delete ${recruiter.full_name}`}
+                      aria-label={`Delete ${recruiter.full_name}`}
+                      className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/70 text-rose-600 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-600 hover:bg-rose-600 hover:text-white hover:shadow-sm active:scale-95 cursor-pointer"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                        <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
               );
@@ -346,6 +384,43 @@ export default function AdminRecruitersPage() {
           </div>
         )}
       </div>
+
+      {/* Delete Recruiter Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <h2 className="text-base font-extrabold text-slate-900">Delete Recruiter Account</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to permanently remove <strong>{deleteTarget.full_name}</strong> ({deleteTarget.email})? This action cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleDeleteRecruiter()}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {deleting ? "Deleting..." : "Delete Recruiter"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Contact Recruiter Modal (Email & WhatsApp) */}
       {contactTarget && (
