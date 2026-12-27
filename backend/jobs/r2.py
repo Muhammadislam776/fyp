@@ -20,6 +20,7 @@ def _client():
     """Create and return a boto3 S3 client configured for Cloudflare R2."""
     try:
         import boto3
+        from botocore.config import Config as BotoConfig
     except ImportError as err:
         raise R2ConfigurationError(
             "boto3 is not installed. Please install boto3 to use Cloudflare R2."
@@ -36,12 +37,21 @@ def _client():
             "Cloudflare R2 is not fully configured. Set the CLOUDFLARE_R2_* environment variables."
         )
 
+    connect_timeout = int(getattr(settings, "R2_CONNECT_TIMEOUT_SECONDS", 10))
+    read_timeout = int(getattr(settings, "R2_READ_TIMEOUT_SECONDS", 30))
+    max_retries = int(getattr(settings, "HTTP_MAX_RETRIES", 2))
+
     return boto3.client(
         "s3",
         endpoint_url=settings.R2_ENDPOINT_URL,
         aws_access_key_id=settings.R2_ACCESS_KEY_ID,
         aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
         region_name=getattr(settings, "R2_REGION", "auto"),
+        config=BotoConfig(
+            connect_timeout=connect_timeout,
+            read_timeout=read_timeout,
+            retries={"max_attempts": max_retries + 1, "mode": "standard"},
+        ),
     )
 
 

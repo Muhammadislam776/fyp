@@ -25,6 +25,7 @@ export default function AuthCallbackPage() {
         if (exchangeCode) {
           const exchangeResponse = await fetch(`${API_URL}/api/auth/social/exchange/`, {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ code: exchangeCode }),
           });
@@ -69,6 +70,7 @@ export default function AuthCallbackPage() {
         }
 
         const userResponse = await fetch(`${API_URL}/api/auth/me/`, {
+          credentials: "include",
           headers: { Authorization: `Bearer ${tokens.access}` },
         });
         if (!userResponse.ok) {

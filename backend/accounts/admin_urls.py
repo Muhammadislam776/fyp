@@ -11,6 +11,7 @@ from .admin_views import (
     AdminJobListView,
     AdminJobToggleView,
     AdminApplicationListView,
+    AdminRetryPendingEvaluationsView,
 )
 
 urlpatterns = [
@@ -25,4 +26,5 @@ urlpatterns = [
     path("jobs/", AdminJobListView.as_view(), name="admin_jobs"),
     path("jobs/<str:pk>/toggle/", AdminJobToggleView.as_view(), name="admin_toggle_job"),
     path("applications/", AdminApplicationListView.as_view(), name="admin_applications"),
+    path("applications/retry-pending/", AdminRetryPendingEvaluationsView.as_view(), name="admin_retry_pending_evaluations"),
 ]

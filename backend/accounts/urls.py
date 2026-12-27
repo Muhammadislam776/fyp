@@ -1,8 +1,8 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     RegisterView,
     LoginView,
+    CookieTokenRefreshView,
     LogoutView,
     ForgotPasswordView,
     ResetPasswordConfirmView,
@@ -46,5 +46,5 @@ urlpatterns = [
         name="profile-avatar-upload",
     ),
     path("scoring-weights/", PublicScoringWeightsView.as_view(), name="public_scoring_weights"),
-    path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("token/refresh/", CookieTokenRefreshView.as_view(), name="token_refresh"),
 ]

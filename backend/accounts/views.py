@@ -21,9 +21,15 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.exceptions import TokenError
+from .cookies import clear_auth_cookies, set_auth_cookies
+from config.throttling import (
+    LoginRateThrottle,
+    PasswordResetRateThrottle,
+    RegisterRateThrottle,
+)
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from .serializers import (
     CandidateProfileSerializer,
     RegisterSerializer,
@@ -38,6 +44,7 @@ from .recruiter_rules import is_company_email
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [RegisterRateThrottle]
 
 
 LOGIN_MAX_ATTEMPTS = 5
@@ -53,6 +60,7 @@ def _get_client_ip(request) -> str:
 
 class LoginView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+    throttle_classes = [LoginRateThrottle]
 
     def post(self, request, *args, **kwargs):
         ip = _get_client_ip(request)
@@ -94,8 +102,34 @@ class LoginView(TokenObtainPairView):
         if response.status_code == status.HTTP_200_OK:
             cache.delete(fail_key)
             cache.delete(lock_key)
+            access_tok = response.data.get("access", "")
+            refresh_tok = response.data.get("refresh", "")
+            if access_tok:
+                set_auth_cookies(response, access_tok, refresh_tok or None)
 
         return response
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    """Rotate refresh token from HttpOnly cookie (or body fallback) and re-issue cookies."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        refresh_cookie = getattr(settings, "JWT_REFRESH_COOKIE_NAME", "smarthire_refresh")
+        data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data or {})
+        if not data.get("refresh") and request.COOKIES.get(refresh_cookie):
+            data["refresh"] = request.COOKIES[refresh_cookie]
+        serializer = self.get_serializer(data=data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from exc
+
+        validated = serializer.validated_data
+        resp = Response(validated, status=status.HTTP_200_OK)
+        set_auth_cookies(resp, validated.get("access", ""), validated.get("refresh"))
+        return resp
 
 
 class LogoutView(APIView):
@@ -103,25 +137,30 @@ class LogoutView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        refresh_token = request.data.get("refresh")
+        refresh_cookie = getattr(settings, "JWT_REFRESH_COOKIE_NAME", "smarthire_refresh")
+        refresh_token = request.data.get("refresh") or request.COOKIES.get(refresh_cookie)
         if not refresh_token:
-            return Response(
-                {"detail": "Refresh token is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            resp = Response({"detail": "Logout successful."}, status=status.HTTP_200_OK)
+            clear_auth_cookies(resp)
+            logout(request)
+            return resp
         try:
             token = RefreshToken(refresh_token)
             token.blacklist()
             logout(request)
-            return Response(
+            resp = Response(
                 {"detail": "Logout successful."},
                 status=status.HTTP_200_OK,
             )
+            clear_auth_cookies(resp)
+            return resp
         except TokenError:
-            return Response(
+            resp = Response(
                 {"detail": "Invalid or expired refresh token."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+            clear_auth_cookies(resp)
+            return resp
 
 
 class CurrentUserView(APIView):
@@ -155,10 +194,12 @@ class SocialTokenView(APIView):
 
     def post(self, request):
         refresh = RefreshToken.for_user(request.user)
-        return Response({
+        resp = Response({
             "access": str(refresh.access_token),
             "refresh": str(refresh),
         })
+        set_auth_cookies(resp, str(refresh.access_token), str(refresh))
+        return resp
 
 
 class SocialCompleteRedirectView(APIView):
@@ -212,10 +253,12 @@ class SocialCodeExchangeView(APIView):
         except (BadSignature, SignatureExpired, User.DoesNotExist):
             return Response({"detail": "Invalid or expired social exchange code."}, status=status.HTTP_401_UNAUTHORIZED)
         refresh = RefreshToken.for_user(user)
-        return Response({
+        resp = Response({
             "access": str(refresh.access_token),
             "refresh": str(refresh),
         })
+        set_auth_cookies(resp, str(refresh.access_token), str(refresh))
+        return resp
 
 
 class SetRoleView(APIView):
@@ -390,6 +433,7 @@ def _get_reset_frontend_url() -> str:
 
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetRateThrottle]
 
     def post(self, request):
         email = str(request.data.get("email") or "").strip().lower()
@@ -504,6 +548,7 @@ class ForgotPasswordView(APIView):
 
 class ResetPasswordConfirmView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [PasswordResetRateThrottle]
 
     def post(self, request):
         uid = str(request.data.get("uid") or "").strip()

@@ -33,12 +33,7 @@ export default function RoleSelectionPage() {
         throw new Error(data.detail || "We could not save your role.");
       }
       const user = await response.json();
-      const accessToken = localStorage.getItem("accessToken");
-      const refreshToken = localStorage.getItem("refreshToken");
-      if (!accessToken || !refreshToken) {
-        throw new Error("Your verified login tokens are missing.");
-      }
-      setAuthData(accessToken, refreshToken, user);
+      setAuthData("", "", user);
       router.replace(
         role === "recruiter" ? "/recruiter/pending" : "/candidate"
       );

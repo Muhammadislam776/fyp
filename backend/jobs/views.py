@@ -15,6 +15,7 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from config.throttling import AIInterviewRateThrottle
 
 from .models import (
     JobOpening, CandidateApplication, InterviewAnswer, DIDEchoSession,
@@ -30,6 +31,7 @@ from .r2 import (
     upload_document,
     generate_presigned_url,
 )
+from .query_validators import JobFilterQuerySerializer
 from .serializers import (
     JobOpeningSerializer, CandidateApplicationSerializer,
     JobPostSerializer, CandidateInfoSerializer, ApplicationSerializer,
@@ -177,6 +179,7 @@ from accounts.permissions import (
     IsCandidate,
     IsCandidateOrApprovedRecruiter,
     IsAdmin,
+    IsJobOwnerOrAdmin,
 )
 from accounts.models import User
 
@@ -185,14 +188,16 @@ class RecruiterDashboardAnalyticsView(APIView):
     permission_classes = [IsApprovedRecruiter]
 
     def get(self, request):
-        applications = CandidateApplication.objects.all()
+        applications = CandidateApplication.objects.filter(job__created_by=request.user)
         total_candidates = applications.values("email").distinct().count()
-        total_jobs = JobOpening.objects.count()
-        active_jobs = JobOpening.objects.filter(expiry_status__iexact="active").count()
+        total_jobs = JobOpening.objects.filter(created_by=request.user).count()
+        active_jobs = JobOpening.objects.filter(
+            created_by=request.user, expiry_status__iexact="active"
+        ).count()
         total_applications = applications.count()
 
         rec_strong = applications.filter(recommendation__icontains="strongly").count()
-        rec_rec = CandidateApplication.objects.filter(
+        rec_rec = applications.filter(
             Q(recommendation__iexact="recommended") | Q(recommendation__iexact="recommend")
         ).count()
         rec_not = applications.filter(recommendation__icontains="not").count()
@@ -283,13 +288,18 @@ class JobOpeningListCreateView(generics.ListCreateAPIView):
         return [permissions.AllowAny()]
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        query = self.request.query_params.get("q", "").strip()
-        job_type = self.request.query_params.get("job_type", "").strip()
-        experience = self.request.query_params.get("experience", "").strip()
-        location = self.request.query_params.get("location", "").strip()
-        company = self.request.query_params.get("company", "").strip()
-        skill = self.request.query_params.get("skill", "").strip()
+        filter_serializer = JobFilterQuerySerializer(data=self.request.query_params)
+        filter_serializer.is_valid(raise_exception=True)
+        params = filter_serializer.validated_data
+
+        sort_field = params.get("sort", "-created_at")
+        queryset = JobOpening.objects.all().order_by(sort_field)
+        query = params.get("q", "").strip()
+        job_type = params.get("job_type", "").strip()
+        experience = params.get("experience", "").strip()
+        location = params.get("location", "").strip()
+        company = params.get("company", "").strip()
+        skill = params.get("skill", "").strip()
         if query:
             from django.db.models import Q
             queryset = queryset.filter(
@@ -332,12 +342,17 @@ class JobOpeningDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_permissions(self):
         if self.request.method in {"PATCH", "PUT", "DELETE"}:
-            return [IsApprovedRecruiter()]
+            return [IsApprovedRecruiter(), IsJobOwnerOrAdmin()]
         return [permissions.AllowAny()]
 
 
 class CandidateApplicationListCreateView(APIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [AIInterviewRateThrottle()]
+        return super().get_throttles()
 
     def get_permissions(self):
         if self.request.method == "GET":
@@ -351,6 +366,8 @@ class CandidateApplicationListCreateView(APIView):
         ).order_by("-created_at")
         if request.user.role == "candidate":
             queryset = queryset.filter(candidate=request.user)
+        elif request.user.role == "recruiter":
+            queryset = queryset.filter(job__created_by=request.user)
 
         if job_id:
             queryset = queryset.filter(job_id=job_id)
@@ -475,12 +492,13 @@ class CandidateApplicationListCreateView(APIView):
 
         import time as _time
         _pipeline_start = _time.perf_counter()
-        print("\n" + "=" * 72, flush=True)
-        print(f"[1/5] APPLICATION RECEIVED -> {job.title} ({job.company})", flush=True)
-        print(f"      Candidate : {name} <{email}>", flush=True)
-        print(f"      Location  : {location} | Language: {interview_language}", flush=True)
-        print(f"      CV File   : {resume_name} ({len(resume_bytes) if resume_bytes else 0} bytes)", flush=True)
-        print("[2/5] CV PARSER -> Extracting text from uploaded resume...", flush=True)
+        logger.info(
+            "[1/5] APPLICATION RECEIVED job=%s (%s) cv_bytes=%d",
+            job.title,
+            job.company,
+            len(resume_bytes) if resume_bytes else 0,
+        )
+        logger.info("[2/5] CV PARSER extracting text from uploaded resume")
 
         # Extract real text from uploaded resume (PDF via pdfplumber, Word via python-docx)
         resume_text = ""
@@ -490,9 +508,8 @@ class CandidateApplicationListCreateView(APIView):
                 resume_stream.name = resume_name
                 resume_text = extract_resume_text(resume_stream)
             except Exception as e:
-                logger.warning(f"Resume text extraction failed: {e}")
-        print(f"      Extracted : {len(resume_text)} characters from CV", flush=True)
-        print("[3/5] GEMINI AI EVALUATION -> Scoring skills, experience & education...", flush=True)
+                logger.warning("Resume text extraction failed: %s", e)
+        logger.info("[3/5] GEMINI AI EVALUATION extracted_chars=%d", len(resume_text))
 
         # AI Analysis and Matching Logic powered by Gemini API
         job_data = {
@@ -581,15 +598,15 @@ class CandidateApplicationListCreateView(APIView):
             },
         }
 
-        print(
-            f"      Scoring   : method={gemini_result.get('scoring_method', 'unknown')} | "
-            f"Skills={skills_match_score}% | Exp={experience_match_score}% | Edu={education_match_score}% | "
-            f"Overall={match_score}%",
-            flush=True,
+        logger.info(
+            "Scoring method=%s skills=%s%% exp=%s%% edu=%s%% overall=%s%% decision=%s",
+            gemini_result.get("scoring_method", "unknown"),
+            skills_match_score,
+            experience_match_score,
+            education_match_score,
+            match_score,
+            recommendation,
         )
-        print(f"      Matched   : {matched if matched else 'None'}", flush=True)
-        print(f"      Missing   : {missing if missing else 'None'}", flush=True)
-        print(f"      Decision  : {recommendation} | {eligibility}", flush=True)
 
         question_profile = {
             key: parsed_profile[key]
@@ -599,27 +616,20 @@ class CandidateApplicationListCreateView(APIView):
         has_recruiter_questions = bool(
             [str(q).strip() for q in (job_data.get("interview_questions") or []) if str(q).strip()]
         )
-        print("[4/5] INTERVIEW QUESTIONS -> Resolving interview question set...", flush=True)
+        logger.info("[4/5] INTERVIEW QUESTIONS resolving question set")
         if has_recruiter_questions:
             interview_questions = [
                 str(question).strip()
                 for question in job_data["interview_questions"]
                 if str(question).strip()
             ][:12]
-            print(
-                f"      Source    : Recruiter Custom Questions (High Priority — {len(interview_questions)} questions)",
-                flush=True,
-            )
+            logger.info("Using %d recruiter custom questions", len(interview_questions))
         else:
-            print("      Source    : Gemini AI Auto-Generation (generating tailored questions)...", flush=True)
             interview_questions = generate_interview_questions(
                 job_data,
                 candidate_profile=question_profile,
             )
-            print(f"      Generated : {len(interview_questions)} AI interview questions", flush=True)
-
-        for idx, q_text in enumerate(interview_questions, start=1):
-            print(f"        Q{idx}. {q_text}", flush=True)
+            logger.info("Generated %d AI interview questions", len(interview_questions))
 
         logger.info(
             "Resume match job=%s method=%s score=round(0.40*%d + 0.35*%d + 0.25*%d)=%d "
@@ -757,12 +767,13 @@ class CandidateApplicationListCreateView(APIView):
         )
 
         _elapsed = _time.perf_counter() - _pipeline_start
-        print(
-            f"[5/5] SAVED -> App ID={app.id} | R2 Key={resume_r2_key or 'local'} | "
-            f"Status={app.status} | Completed in {_elapsed:.2f}s",
-            flush=True,
+        logger.info(
+            "[5/5] SAVED app_id=%s r2_key=%s status=%s elapsed=%.2fs",
+            app.id,
+            resume_r2_key or "local",
+            app.status,
+            _elapsed,
         )
-        print("=" * 72 + "\n", flush=True)
 
         serializer = CandidateApplicationSerializer(app)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -966,7 +977,12 @@ class ScheduleInterviewView(APIView):
             if request.user.role == "candidate":
                 app = CandidateApplication.objects.get(id=pk, candidate=request.user)
             else:
-                app = CandidateApplication.objects.get(id=pk)
+                app = CandidateApplication.objects.select_related("job").get(id=pk)
+                if request.user.role == "recruiter" and app.job.created_by_id != request.user.id:
+                    return Response(
+                        {"error": "You do not have permission to access another recruiter's applicant."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1029,7 +1045,12 @@ class ScheduleInterviewView(APIView):
             if request.user.role == "candidate":
                 app = CandidateApplication.objects.get(id=pk, candidate=request.user)
             else:
-                app = CandidateApplication.objects.get(id=pk)
+                app = CandidateApplication.objects.select_related("job").get(id=pk)
+                if request.user.role == "recruiter" and app.job.created_by_id != request.user.id:
+                    return Response(
+                        {"error": "You do not have permission to access another recruiter's applicant."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -1148,9 +1169,15 @@ class ApproveConditionalInterviewView(APIView):
 
     def post(self, request, pk):
         try:
-            app = CandidateApplication.objects.get(id=pk)
+            app = CandidateApplication.objects.select_related("job").get(id=pk)
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.user.role == "recruiter" and app.job.created_by_id != request.user.id:
+            return Response(
+                {"error": "You do not have permission to approve another recruiter's applicant."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         if _is_interview_completed(app) or app.status in ["Interview In Progress", "Interview Declined", "Rejected"]:
             return Response(
@@ -1205,9 +1232,15 @@ class DeclineInterviewView(APIView):
 
     def post(self, request, pk):
         try:
-            app = CandidateApplication.objects.get(id=pk)
+            app = CandidateApplication.objects.select_related("job").get(id=pk)
         except CandidateApplication.DoesNotExist:
             return Response({"error": "Application not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.user.role == "recruiter" and app.job.created_by_id != request.user.id:
+            return Response(
+                {"error": "You do not have permission to decline another recruiter's applicant."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         if _is_interview_completed(app) or app.status in ["Interview In Progress", "Interview Completed", "Rejected"]:
             return Response(
@@ -1431,6 +1464,43 @@ class SecureDocumentDownloadView(APIView):
         if not object_key:
             return Response({"error": "object_key is required."}, status=status.HTTP_400_BAD_REQUEST)
 
+        user = request.user
+        is_admin = bool(user.is_superuser or user.role == "admin")
+        if not is_admin:
+            if user.role == "candidate":
+                owns_app_doc = CandidateApplication.objects.filter(
+                    candidate=user
+                ).filter(
+                    Q(resume_r2_key=object_key)
+                    | Q(retell_recording_url=object_key)
+                    | Q(interview_answers__recording_object_key=object_key)
+                ).exists()
+                owns_avatar = getattr(getattr(user, "candidate_profile", None), "profile_picture_key", "") == object_key
+                if not (owns_app_doc or owns_avatar):
+                    return Response(
+                        {"error": "You do not have permission to access this document."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            elif user.role == "recruiter" and user.recruiter_status == "approved":
+                owns_recruiter_doc = CandidateApplication.objects.filter(
+                    job__created_by=user
+                ).filter(
+                    Q(resume_r2_key=object_key)
+                    | Q(retell_recording_url=object_key)
+                    | Q(interview_answers__recording_object_key=object_key)
+                ).exists()
+                owns_avatar = getattr(getattr(user, "recruiter_profile", None), "profile_picture_key", "") == object_key
+                if not (owns_recruiter_doc or owns_avatar):
+                    return Response(
+                        {"error": "You do not have permission to access this document."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+            else:
+                return Response(
+                    {"error": "You do not have permission to access this document."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
         url = generate_presigned_url(object_key, expires_in=3600, download_filename=filename or None)
         return Response({
             "key": object_key,
@@ -1586,6 +1656,7 @@ class StartRetellDidInterviewView(APIView):
     the authenticated Django WebSocket bridge token.
     """
     permission_classes = [IsCandidate]
+    throttle_classes = [AIInterviewRateThrottle]
 
     def post(self, request):
         app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
@@ -1684,6 +1755,7 @@ class StartRetellDidInterviewView(APIView):
 class RetellWebCallCreateView(APIView):
     """POST /api/interviews/retell-web-call/"""
     permission_classes = [IsCandidate]
+    throttle_classes = [AIInterviewRateThrottle]
 
     def post(self, request):
         app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
@@ -1708,6 +1780,7 @@ class RetellWebCallCreateView(APIView):
 class DIDEchoSessionCreateView(APIView):
     """POST /api/interviews/did-session/"""
     permission_classes = [IsCandidate]
+    throttle_classes = [AIInterviewRateThrottle]
 
     def post(self, request):
         app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
@@ -1801,6 +1874,7 @@ class EndRetellDidInterviewView(APIView):
     and permanently marks the interview completed.
     """
     permission_classes = [IsCandidate]
+    throttle_classes = [AIInterviewRateThrottle]
 
     def post(self, request):
         app_id = str(request.data.get("application_id") or request.data.get("interview_id") or "").strip()
@@ -1882,7 +1956,27 @@ class EndRetellDidInterviewView(APIView):
             "match_score": app.match_score,
         }
 
-        eval_result = evaluate_interview_answers(job_data, candidate_data, final_transcript)
+        try:
+            eval_result = evaluate_interview_answers(job_data, candidate_data, final_transcript)
+        except Exception as exc:
+            logger.exception("AI evaluation failed for application %s; saving as Pending Evaluation: %s", app.id, exc)
+            app.status = "Pending Evaluation"
+            app.interview_ended_at = timezone.now()
+            app.transcript = final_transcript
+            app.ai_feedback = "Your answers were saved safely. AI evaluation is pending and will be retried shortly."
+            screenshots = request.data.get("screenshots")
+            if isinstance(screenshots, list) and screenshots:
+                app.screenshots = screenshots
+            app.save()
+            return Response(
+                {
+                    "message": "Interview answers saved as Pending Evaluation due to temporary AI unavailability.",
+                    "pendingEvaluation": True,
+                    "application": CandidateApplicationSerializer(app).data,
+                    "retellRecordingUrl": app.retell_recording_url,
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
 
         app.status = "Interview Completed"
         app.interview_ended_at = timezone.now()

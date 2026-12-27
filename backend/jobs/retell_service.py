@@ -4,6 +4,9 @@ from typing import Any
 import requests
 from django.conf import settings
 
+from config.telemetry import start_span
+from .http_client import request_with_retry
+
 logger = logging.getLogger(__name__)
 
 RETELL_API_BASE = "https://api.retellai.com"
@@ -37,11 +40,16 @@ def get_retell_agent_id() -> str:
 def verify_retell_agent(agent_id: str | None = None) -> dict[str, Any]:
     """Fetch existing Retell agent metadata without creating or mutating any agent."""
     target_agent_id = agent_id or get_retell_agent_id()
-    resp = requests.get(
-        f"{RETELL_API_BASE}/get-agent/{target_agent_id}",
-        headers=_retell_headers(),
-        timeout=15,
-    )
+    try:
+        resp = request_with_retry(
+            "GET",
+            f"{RETELL_API_BASE}/get-agent/{target_agent_id}",
+            headers=_retell_headers(),
+            timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
+            idempotent=True,
+        )
+    except requests.RequestException as exc:
+        raise RetellServiceError(f"Retell agent lookup timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
         raise RetellServiceError(
             f"Retell agent lookup failed ({resp.status_code}): {resp.text[:300]}",
@@ -92,12 +100,18 @@ def create_retell_web_call(application) -> dict[str, Any]:
             "job_id": str(application.job_id or ""),
         },
     }
-    resp = requests.post(
-        f"{RETELL_API_BASE}/v3/create-web-call",
-        headers=_retell_headers(),
-        json=payload,
-        timeout=20,
-    )
+    try:
+        with start_span("retell.create_web_call", {"application.id": str(application.id)}):
+            resp = request_with_retry(
+                "POST",
+                f"{RETELL_API_BASE}/v3/create-web-call",
+                headers=_retell_headers(),
+                json=payload,
+                timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
+                idempotent=False,
+            )
+    except requests.RequestException as exc:
+        raise RetellServiceError(f"Retell web call creation timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
         raise RetellServiceError(
             f"Failed to create Retell web call ({resp.status_code}): {resp.text[:400]}",
@@ -118,11 +132,17 @@ def get_retell_call(call_id: str) -> dict[str, Any]:
     """Retrieve finalized call details, transcript_object, and recording_url from Retell."""
     if not call_id:
         raise RetellServiceError("call_id is required.", status_code=400)
-    resp = requests.get(
-        f"{RETELL_API_BASE}/v2/get-call/{call_id}",
-        headers=_retell_headers(),
-        timeout=15,
-    )
+    try:
+        with start_span("retell.get_call", {"retell.call_id": str(call_id)}):
+            resp = request_with_retry(
+                "GET",
+                f"{RETELL_API_BASE}/v2/get-call/{call_id}",
+                headers=_retell_headers(),
+                timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
+                idempotent=True,
+            )
+    except requests.RequestException as exc:
+        raise RetellServiceError(f"Retell call retrieval timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
         raise RetellServiceError(
             f"Failed to retrieve Retell call ({resp.status_code}): {resp.text[:300]}",
@@ -136,10 +156,12 @@ def stop_retell_call(call_id: str) -> bool:
     if not call_id:
         return False
     try:
-        resp = requests.post(
+        resp = request_with_retry(
+            "POST",
             f"{RETELL_API_BASE}/v2/stop-call/{call_id}",
             headers=_retell_headers(),
-            timeout=10,
+            timeout=min(10.0, float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15))),
+            idempotent=True,
         )
         if resp.status_code in (200, 204, 404):
             return True

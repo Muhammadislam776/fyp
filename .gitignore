@@ -21,9 +21,14 @@ dist/
 
 # Local Environment Variables
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 frontend/.env.local
+frontend/.env.*
+!frontend/.env.example
 
 # IDE & OS
 .vscode/
@@ -35,4 +40,5 @@ Thumbs.db
 resumes/
 user_upload_extracted/
 backend/interviews/
+backend/backups/
 retell_transport_tmp.txt

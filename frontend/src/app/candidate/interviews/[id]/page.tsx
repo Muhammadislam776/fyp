@@ -358,6 +358,7 @@ export default function InterviewRoomPage() {
     try {
       const res = await authenticatedFetch("/api/interviews/end/", {
         method: "POST",
+        timeoutMs: 35_000,
         body: JSON.stringify({
           application_id: id,
           retell_call_id: startPayloadRef.current?.retell?.call_id || session?.retellCallId || "",
@@ -450,6 +451,7 @@ export default function InterviewRoomPage() {
 
       const startRes = await authenticatedFetch("/api/interviews/start/", {
         method: "POST",
+        timeoutMs: 35_000,
         body: JSON.stringify({ application_id: id }),
       });
       const payload = await startRes.json();
@@ -569,7 +571,14 @@ export default function InterviewRoomPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-[#0f172a]">
           <h1 className="text-xl font-bold text-slate-900 dark:text-white">Interview unavailable</h1>
           <p role="alert" className="mt-3 text-sm text-slate-600 dark:text-slate-300">{sessionError}</p>
-          <div className="mt-6 flex justify-center gap-3">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg bg-[#234E4B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#193B39] transition cursor-pointer"
+            >
+              Retry
+            </button>
             <Link href={`/candidate/applications/${id}`} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold dark:border-slate-700">
               Application details
             </Link>
@@ -601,8 +610,16 @@ export default function InterviewRoomPage() {
           </div>
 
           {conversationError && (
-            <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-              {conversationError}
+            <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+              <span>{conversationError}</span>
+              <button
+                type="button"
+                onClick={() => void handleStartInterview()}
+                disabled={startingSession}
+                className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50 transition cursor-pointer"
+              >
+                {startingSession ? "Retrying..." : "Retry"}
+              </button>
             </div>
           )}
 
@@ -924,8 +941,16 @@ export default function InterviewRoomPage() {
       </header>
 
       {conversationError && (
-        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
-          {conversationError}
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+          <span>{conversationError}</span>
+          <button
+            type="button"
+            onClick={() => void finishInterview()}
+            disabled={evaluatingResults}
+            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50 transition cursor-pointer"
+          >
+            {evaluatingResults ? "Retrying..." : "Retry Finalize"}
+          </button>
         </div>
       )}
 

@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from .permissions import IsAdmin
 from .models import RecruiterProfile, CandidateProfile, PlatformScoringConfig
 from jobs.models import JobOpening, CandidateApplication
+from jobs.query_validators import AdminApplicationFilterQuerySerializer
 
 User = get_user_model()
 
@@ -514,10 +515,15 @@ class AdminApplicationListView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request):
-        search_query = request.query_params.get("q", "").strip().lower()
-        status_filter = request.query_params.get("status", "").strip().lower()
-        recommendation_filter = request.query_params.get("recommendation", "").strip().lower()
-        score_range_filter = request.query_params.get("score_range", "").strip().lower()
+        filter_serializer = AdminApplicationFilterQuerySerializer(data=request.query_params)
+        filter_serializer.is_valid(raise_exception=True)
+        params = filter_serializer.validated_data
+
+        search_query = params.get("q", "").strip().lower()
+        status_filter = params.get("status", "").strip().lower()
+        recommendation_filter = params.get("recommendation", "").strip().lower()
+        score_range_filter = params.get("score_range", "").strip().lower()
+        sort_field = params.get("sort", "-created_at")
 
         # Overall DB metrics for stat cards
         total_all = CandidateApplication.objects.count()
@@ -527,7 +533,7 @@ class AdminApplicationListView(APIView):
         ).count()
         interview_scheduled_all = CandidateApplication.objects.filter(status__icontains="interview").count()
 
-        qs = CandidateApplication.objects.select_related("job", "candidate").order_by("-created_at")
+        qs = CandidateApplication.objects.select_related("job", "candidate").order_by(sort_field)
 
         if search_query:
             qs = qs.filter(
@@ -664,6 +670,35 @@ class PublicScoringWeightsView(APIView):
         })
 
 
+class AdminRetryPendingEvaluationsView(APIView):
+    """POST /api/admin/applications/retry-pending/ — re-evaluate Pending Evaluation interviews."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        from jobs.management.commands.retry_pending_evaluations import retry_pending_application
+
+        app_id = str(request.data.get("application_id") or "").strip()
+        qs = CandidateApplication.objects.select_related("job").filter(status="Pending Evaluation")
+        if app_id:
+            qs = qs.filter(id=app_id)
+
+        succeeded = 0
+        failed = 0
+        for app in qs:
+            try:
+                retry_pending_application(app)
+                succeeded += 1
+            except Exception:
+                failed += 1
+
+        return Response({
+            "message": f"Processed pending evaluations: {succeeded} completed, {failed} failed.",
+            "succeeded": succeeded,
+            "failed": failed,
+        })
+
+
 class AdminScoringWeightsView(APIView):
     permission_classes = [IsAdmin]
 
@@ -673,6 +708,35 @@ class AdminScoringWeightsView(APIView):
             "resume_weight": cfg.resume_weight,
             "interview_weight": cfg.interview_weight,
             "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
+        })
+
+
+class AdminRetryPendingEvaluationsView(APIView):
+    """POST /api/admin/applications/retry-pending/ — re-evaluate Pending Evaluation interviews."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        from jobs.management.commands.retry_pending_evaluations import retry_pending_application
+
+        app_id = str(request.data.get("application_id") or "").strip()
+        qs = CandidateApplication.objects.select_related("job").filter(status="Pending Evaluation")
+        if app_id:
+            qs = qs.filter(id=app_id)
+
+        succeeded = 0
+        failed = 0
+        for app in qs:
+            try:
+                retry_pending_application(app)
+                succeeded += 1
+            except Exception:
+                failed += 1
+
+        return Response({
+            "message": f"Processed pending evaluations: {succeeded} completed, {failed} failed.",
+            "succeeded": succeeded,
+            "failed": failed,
         })
 
     def put(self, request):
@@ -707,5 +771,34 @@ class AdminScoringWeightsView(APIView):
             "resume_weight": cfg.resume_weight,
             "interview_weight": cfg.interview_weight,
             "updated_at": cfg.updated_at.isoformat() if cfg.updated_at else None,
+        })
+
+
+class AdminRetryPendingEvaluationsView(APIView):
+    """POST /api/admin/applications/retry-pending/ — re-evaluate Pending Evaluation interviews."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        from jobs.management.commands.retry_pending_evaluations import retry_pending_application
+
+        app_id = str(request.data.get("application_id") or "").strip()
+        qs = CandidateApplication.objects.select_related("job").filter(status="Pending Evaluation")
+        if app_id:
+            qs = qs.filter(id=app_id)
+
+        succeeded = 0
+        failed = 0
+        for app in qs:
+            try:
+                retry_pending_application(app)
+                succeeded += 1
+            except Exception:
+                failed += 1
+
+        return Response({
+            "message": f"Processed pending evaluations: {succeeded} completed, {failed} failed.",
+            "succeeded": succeeded,
+            "failed": failed,
         })
 

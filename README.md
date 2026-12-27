@@ -581,3 +581,53 @@ Or via npm from `frontend/`:
 cd frontend
 npm run seed:locations
 ```
+
+---
+
+## 🔐 Role-Based Access Control (Permissions Matrix)
+
+All API endpoints default to **deny** (`rest_framework.permissions.IsAuthenticated`). Unauthenticated requests receive `401 Unauthorized`; authenticated users without the required role or resource ownership receive `403 Forbidden`.
+
+| Resource / Endpoint | Unauthenticated | Candidate | Recruiter (Pending) | Recruiter (Approved) | Admin |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Public Job Listings (`GET /api/jobs/`) | ✅ Read | ✅ Read | ✅ Read | ✅ Read | ✅ Read |
+| Create Job (`POST /api/jobs/`) | ❌ 401 | ❌ 403 | ❌ 403 | ✅ Own Jobs | ✅ |
+| Edit / Delete Job (`PATCH/DELETE /api/jobs/<id>/`) | ❌ 401 | ❌ 403 | ❌ 403 | ✅ Own Jobs Only (403 others) | ✅ |
+| Apply to Job (`POST /api/applications/`) | ❌ 401 | ✅ | ❌ 403 | ❌ 403 | ❌ 403 |
+| View Applications (`GET /api/applications/`) | ❌ 401 | ✅ Own Only | ❌ 403 | ✅ Own Job Applicants Only | ✅ |
+| Application Detail (`GET /api/applications/<id>/`) | ❌ 401 | ✅ Own Only | ❌ 403 | ❌ 403 | ❌ 403 |
+| AI Interview Start / Save / End (`/api/interviews/*`) | ❌ 401 | ✅ Own Eligible Only | ❌ 403 | ❌ 403 | ❌ 403 |
+| Approve / Decline Interview (`/api/applications/<id>/approve|decline/`) | ❌ 401 | ❌ 403 | ❌ 403 | ✅ Own Job Applicants Only | ❌ 403 |
+| Recruiter Analytics (`GET /api/recruiter/analytics/`) | ❌ 401 | ❌ 403 | ❌ 403 | ✅ Own Jobs & Applicants | ❌ 403 |
+| Secure Document Presigned URL (`GET /api/documents/presign/`) | ❌ 401 | ✅ Own Docs Only | ❌ 403 | ✅ Own Job Docs Only | ✅ All |
+| Admin Governance (`/api/admin/*`) | ❌ 401 | ❌ 403 | ❌ 403 | ❌ 403 | ✅ All |
+
+---
+
+## 💾 Automated Backups & Restore Procedure
+
+Daily compressed backups (`smarthire-backup-YYYYMMDD-HHMMSS.tar.gz`) include the database dump (`database.sql` via `pg_dump`, or `database.json` fallback) and uploaded files (`resumes/`, `backend/interviews/`, `backend/media/`), retaining **7 daily** and **4 weekly** archives locally and in Cloudflare R2 (`backups/daily/` and `backups/weekly/`).
+
+### Create a Backup Manually
+```powershell
+cd backend
+.\venv\Scripts\python.exe manage.py backup_platform
+```
+Use `--weekly` to also copy into the weekly tier, or `--skip-upload` for local-only testing.
+
+### Automated Daily Schedule
+- **GitHub Actions:** `.github/workflows/daily-backup.yml` runs daily at `02:00 UTC`.
+- **Windows Task Scheduler (local/on-prem):** Schedule daily execution of `f:\fyp\backend\venv\Scripts\python.exe f:\fyp\backend\manage.py backup_platform`.
+
+### Restore from a Backup Archive (Tested)
+1. **Verify archive integrity first (dry-run, no mutations):**
+   ```powershell
+   cd backend
+   .\venv\Scripts\python.exe manage.py restore_platform backups\daily\smarthire-backup-YYYYMMDD-HHMMSS.tar.gz --dry-run
+   ```
+2. **Run full restore (database + uploaded files):**
+   ```powershell
+   cd backend
+   .\venv\Scripts\python.exe manage.py restore_platform backups\daily\smarthire-backup-YYYYMMDD-HHMMSS.tar.gz
+   ```
+   *(If restoring from Cloudflare R2, download the `.tar.gz` archive from `backups/daily/` or `backups/weekly/` first, then run the command above.)*

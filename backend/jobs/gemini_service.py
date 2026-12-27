@@ -4,6 +4,8 @@ import logging
 import re
 from django.conf import settings
 
+from config.telemetry import start_span
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +35,13 @@ def get_gemini_client():
         return None
     try:
         from google import genai
-        return genai.Client(api_key=api_key)
+        from google.genai import types
+
+        timeout_ms = max(1000, int(float(getattr(settings, "GEMINI_TIMEOUT_SECONDS", 25)) * 1000))
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=timeout_ms),
+        )
     except Exception as e:
         logger.warning(f"Could not initialize Gemini Client: {e}")
         return None
@@ -593,7 +601,8 @@ def _call_gemini(prompt: str) -> str:
         return ""
     for model_name in ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]:
         try:
-            response = client.models.generate_content(model=model_name, contents=prompt)
+            with start_span("gemini.generate_content", {"gen_ai.request.model": model_name}):
+                response = client.models.generate_content(model=model_name, contents=prompt)
             text = (response.text or "").strip()
             if text:
                 return text
@@ -954,10 +963,11 @@ Return strictly valid JSON only:
         text = ""
         for model_name in models_to_try:
             try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                )
+                with start_span("gemini.evaluate_interview_answers", {"gen_ai.request.model": model_name}):
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                    )
                 text = response.text.strip()
                 if text:
                     break

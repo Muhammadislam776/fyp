@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import GlobalErrorBoundary from "@/components/GlobalErrorBoundary";
+import ToastProvider from "@/components/ToastProvider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -60,7 +62,10 @@ export default function RootLayout({
       className={`${inter.variable} ${plusJakarta.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col">
-        {children}
+        <GlobalErrorBoundary>
+          {children}
+          <ToastProvider />
+        </GlobalErrorBoundary>
       </body>
     </html>
   );

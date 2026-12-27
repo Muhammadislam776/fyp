@@ -1,3 +1,5 @@
+import { showToast } from "@/components/ToastProvider";
+
 const API_URL =
   (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000") + "/api/auth";
 
@@ -12,25 +14,20 @@ export type AuthUser = {
 };
 
 export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return (
-    localStorage.getItem("accessToken") ||
-    localStorage.getItem("access_token") ||
-    null
-  );
+  // Tokens are stored in HttpOnly cookies set by the backend (never localStorage).
+  return null;
 }
 
 export function getStoredRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return (
-    localStorage.getItem("refreshToken") ||
-    localStorage.getItem("refresh_token") ||
-    null
-  );
+  return null;
 }
 
 export function getStoredUser(): AuthUser | null {
   if (typeof window === "undefined") return null;
+  // Scrub any legacy JWTs that may remain in localStorage from older builds
+  ["accessToken", "refreshToken", "access_token", "refresh_token"].forEach((k) => {
+    if (localStorage.getItem(k) !== null) localStorage.removeItem(k);
+  });
   const raw =
     localStorage.getItem("authUser") || localStorage.getItem("user_data");
   if (!raw) return null;
@@ -42,19 +39,31 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export function setAuthData(
-  accessToken: string,
-  refreshToken: string,
+  _accessToken: string,
+  _refreshToken: string,
   user: AuthUser
 ) {
   if (typeof window === "undefined") return;
-  // Canonical keys
-  localStorage.setItem("accessToken", accessToken);
-  localStorage.setItem("refreshToken", refreshToken);
+  // Store only non-sensitive user profile metadata; JWTs live in HttpOnly cookies.
   localStorage.setItem("authUser", JSON.stringify(user));
-  // Legacy keys (used by some legacy pages)
-  localStorage.setItem("access_token", accessToken);
-  localStorage.setItem("refresh_token", refreshToken);
   localStorage.setItem("user_data", JSON.stringify(user));
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+}
+
+function getCookieValue(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
 }
 
 export function clearAuthData() {
@@ -90,6 +99,7 @@ export async function registerUser(data: {
 export async function loginUser(data: { email: string; password: string }) {
   const response = await fetch(`${API_URL}/login/`, {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   });
@@ -100,43 +110,62 @@ export async function loginUser(data: { email: string; password: string }) {
     );
   }
   const user: AuthUser = result.user;
-  setAuthData(result.access, result.refresh, user);
+  setAuthData("", "", user);
   return user;
 }
 
 export async function logoutUser() {
-  const accessToken = getStoredToken();
-  const refreshToken = getStoredRefreshToken();
   try {
-    if (accessToken && refreshToken) {
-      await fetch(`${API_URL}/logout/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ refresh: refreshToken }),
-      });
-    }
+    await fetch(`${API_URL}/logout/`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
   } finally {
     clearAuthData();
   }
 }
 
+function generateTraceparent(): { traceId: string; traceparent: string } {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const spanId = hex.slice(0, 16);
+  return { traceId: hex, traceparent: `00-${hex}-${spanId}-01` };
+}
+
+export type AuthenticatedFetchOptions = RequestInit & {
+  timeoutMs?: number;
+};
+
 export async function authenticatedFetch(
   endpoint: string,
-  options: RequestInit = {}
+  options: AuthenticatedFetchOptions = {}
 ) {
-  const token = getStoredToken();
-  const headers = new Headers(options.headers || {});
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const { timeoutMs = 30_000, signal: externalSignal, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers || {});
+  if (!headers.has("traceparent")) {
+    const { traceId, traceparent } = generateTraceparent();
+    headers.set("traceparent", traceparent);
+    headers.set("X-Trace-Id", traceId);
   }
   if (
     !headers.has("Content-Type") &&
-    !(options.body instanceof FormData)
+    !(fetchOptions.body instanceof FormData)
   ) {
     headers.set("Content-Type", "application/json");
+  }
+  const method = (fetchOptions.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && !headers.has("X-CSRFToken")) {
+    const csrf = getCookieValue("csrftoken");
+    if (csrf) {
+      headers.set("X-CSRFToken", csrf);
+    }
   }
 
   const API_BASE =
@@ -145,29 +174,80 @@ export async function authenticatedFetch(
     ? endpoint
     : `${API_BASE}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
-  const res = await fetch(url, { ...options, headers });
-
-  // Auto-refresh if 401 — try refresh token
-  if (res.status === 401) {
-    const refresh = getStoredRefreshToken();
-    if (refresh) {
-      try {
-        const refreshRes = await fetch(`${API_BASE}/api/auth/token/refresh/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh }),
-        });
-        if (refreshRes.ok) {
-          const { access } = await refreshRes.json();
-          localStorage.setItem("accessToken", access);
-          localStorage.setItem("access_token", access);
-          headers.set("Authorization", `Bearer ${access}`);
-          return fetch(url, { ...options, headers });
-        }
-      } catch {
-        // refresh failed, fall through
+  const fetchWithTimeout = async (reqHeaders: Headers): Promise<Response> => {
+    const controller = new AbortController();
+    const timer =
+      typeof window !== "undefined" && timeoutMs > 0
+        ? window.setTimeout(() => controller.abort(), timeoutMs)
+        : null;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
       }
     }
+    try {
+      return await fetch(url, {
+        ...fetchOptions,
+        credentials: "include",
+        headers: reqHeaders,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw new Error("Request timed out. The server took too long to respond — please retry.");
+      }
+      throw err;
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
+    }
+  };
+
+  const res = await fetchWithTimeout(headers);
+
+  // Auto-refresh if 401 — rotates HttpOnly refresh cookie
+  if (res.status === 401) {
+    try {
+      const refreshRes = await fetch(`${API_BASE}/api/auth/token/refresh/`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (refreshRes.ok) {
+        return fetchWithTimeout(headers);
+      }
+    } catch {
+      // refresh failed, fall through
+    }
+    if (typeof window !== "undefined") {
+      showToast("Your session expired. Redirecting to login...", "warning", "Session Expired");
+      const currentPath = window.location.pathname;
+      if (!currentPath.startsWith("/login") && !currentPath.startsWith("/register")) {
+        window.setTimeout(() => {
+          window.location.href = `/login?next=${encodeURIComponent(currentPath)}`;
+        }, 800);
+      }
+    }
+    return res;
+  }
+
+  if (res.status === 429) {
+    const retryAfter = res.headers.get("Retry-After");
+    showToast(
+      retryAfter
+        ? `Too many requests. Please wait ${retryAfter}s and retry.`
+        : "Too many requests. Please wait a moment and retry.",
+      "warning",
+      "Rate Limit Reached"
+    );
+  } else if (res.status === 503 || res.status === 504) {
+    showToast(
+      "Service is temporarily busy or timed out. Please click Retry.",
+      "error",
+      "Temporary Service Issue"
+    );
   }
   return res;
 }

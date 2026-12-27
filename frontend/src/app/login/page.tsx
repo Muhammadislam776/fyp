@@ -50,6 +50,7 @@ export default function LoginPage() {
     try {
       const response = await fetch(`${getApiUrl()}/api/auth/login/`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -62,7 +63,11 @@ export default function LoginPage() {
       const data = await response.json();
 
       if (!response.ok) {
-        setError(data.error || data.detail || "Invalid credentials. Please try again.");
+        const msg =
+          data.detail ||
+          (typeof data.error === "string" ? data.error : data.error?.message) ||
+          "Invalid credentials. Please try again.";
+        setError(msg);
         return;
       }
 

@@ -10,6 +10,8 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.utils import timezone
 
+from config.telemetry import start_span
+from .http_client import request_with_retry
 from .models import DIDEchoSession
 
 logger = logging.getLogger(__name__)
@@ -66,11 +68,16 @@ def inspect_did_agent(agent_id: str | None = None) -> dict[str, Any]:
     compatible with D-ID Echo Sessions.
     """
     target_id = agent_id or get_did_agent_id()
-    resp = requests.get(
-        f"{DID_API_BASE}/agents/{target_id}",
-        headers=_did_headers(),
-        timeout=15,
-    )
+    try:
+        resp = request_with_retry(
+            "GET",
+            f"{DID_API_BASE}/agents/{target_id}",
+            headers=_did_headers(),
+            timeout=float(getattr(settings, "DID_TIMEOUT_SECONDS", 15)),
+            idempotent=True,
+        )
+    except requests.RequestException as exc:
+        raise DIDServiceError(f"D-ID agent lookup timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
         raise DIDServiceError(
             f"D-ID agent lookup failed ({resp.status_code}): {resp.text[:300]}",
@@ -114,12 +121,18 @@ def create_did_echo_session(application, retell_call_id: str = "") -> dict[str, 
     agent_id = get_did_agent_id()
     agent_info = inspect_did_agent(agent_id)
 
-    resp = requests.post(
-        f"{DID_API_BASE}/v2/agents/{agent_id}/sessions",
-        headers=_did_headers(),
-        json={"session_type": "echo"},
-        timeout=20,
-    )
+    try:
+        with start_span("did.create_echo_session", {"application.id": str(application.id)}):
+            resp = request_with_retry(
+                "POST",
+                f"{DID_API_BASE}/v2/agents/{agent_id}/sessions",
+                headers=_did_headers(),
+                json={"session_type": "echo"},
+                timeout=float(getattr(settings, "DID_TIMEOUT_SECONDS", 15)),
+                idempotent=False,
+            )
+    except requests.RequestException as exc:
+        raise DIDServiceError(f"D-ID Echo session creation timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
         raise DIDServiceError(
             f"Failed to create D-ID Echo session ({resp.status_code}): {resp.text[:400]}",
