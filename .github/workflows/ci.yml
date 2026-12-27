@@ -20,7 +20,7 @@ jobs:
         env:
           DJANGO_SECRET_KEY: ci-test-secret-key-not-for-production
           DJANGO_DEBUG: "True"
-          DATABASE_URL: sqlite:///:memory:
+          DATABASE_URL: "sqlite:///:memory:"
         run: |
           python manage.py check
           python manage.py test accounts.tests_security accounts.tests_integration --settings=config.test_settings
