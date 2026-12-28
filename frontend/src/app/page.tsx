@@ -89,12 +89,8 @@ export default function SignupPage() {
       }
 
       setSuccess(
-        "Account created successfully! Redirecting to login..."
+        "Check your inbox and open the verification link before signing in."
       );
-
-      setTimeout(() => {
-        window.location.href = `/login?registered=1&email=${encodeURIComponent(email)}`;
-      }, 1000);
     } catch {
       setError(
         "Cannot connect to the server. Please check that Django is running."
@@ -226,7 +222,10 @@ export default function SignupPage() {
             )}
             {success && (
               <div role="status" className="rounded-xl border border-[#234E4B]/30 bg-[#DCE8E6] p-3 text-xs text-[#234E4B] font-medium">
-                {success}
+                <p>{success}</p>
+                <Link href="/confirm-email" className="mt-1 inline-block underline">
+                  Resend verification email
+                </Link>
               </div>
             )}
 
@@ -520,7 +519,10 @@ export default function SignupPage() {
               role="status"
               className="mt-3 rounded-lg border border-[#234E4B]/30 bg-[#DCE8E6] p-2.5 text-xs text-[#234E4B] font-medium"
             >
-              {success}
+              <p>{success}</p>
+              <Link href="/confirm-email" className="mt-1 inline-block underline">
+                Resend verification email
+              </Link>
             </div>
           )}
 

@@ -279,6 +279,7 @@ REST_FRAMEWORK = {
         "locations": "120/min",
         "login": os.getenv("THROTTLE_LOGIN_RATE", "10/min"),
         "register": os.getenv("THROTTLE_REGISTER_RATE", "5/min"),
+        "email_verification": "20/min",
         "password_reset": os.getenv("THROTTLE_PASSWORD_RESET_RATE", "5/min"),
         "ai_interview": os.getenv("THROTTLE_AI_INTERVIEW_RATE", "20/min"),
     },

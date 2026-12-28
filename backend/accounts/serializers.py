@@ -2,6 +2,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
 from .models import CandidateProfile, RecruiterProfile
+from .recruiter_rules import is_company_email
 
 User = get_user_model()
 
@@ -47,6 +48,16 @@ class RegisterSerializer(serializers.ModelSerializer):
         if confirm_pw and attrs.get("password") != confirm_pw:
             raise serializers.ValidationError({
                 "confirm_password": "Passwords do not match."
+            })
+        if (
+            attrs.get("role") == "recruiter"
+            and not is_company_email(attrs.get("email", ""))
+        ):
+            raise serializers.ValidationError({
+                "email": (
+                    "Recruiter accounts require a company email address. "
+                    "Please use your work email or continue as a candidate."
+                )
             })
         return attrs
 

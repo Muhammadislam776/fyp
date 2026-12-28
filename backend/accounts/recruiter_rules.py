@@ -29,10 +29,11 @@ def is_company_email(email: str) -> bool:
     if not email or "@" not in email:
         return False
     domain = email.rsplit("@", 1)[1].strip().lower().rstrip(".")
-    allowed = {
+    allowed_domains = {
         item.strip().lower().lstrip("@").rstrip(".")
         for item in os.getenv("RECRUITER_ALLOWED_DOMAINS", "").split(",")
         if item.strip()
     }
-    domains = allowed if allowed else FREE_EMAIL_DOMAINS
-    return not any(_domain_matches(domain, blocked) for blocked in domains)
+    if allowed_domains:
+        return any(_domain_matches(domain, allowed) for allowed in allowed_domains)
+    return not any(_domain_matches(domain, free_domain) for free_domain in FREE_EMAIL_DOMAINS)

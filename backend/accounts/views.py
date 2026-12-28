@@ -1,3 +1,5 @@
+import logging
+import smtplib
 from urllib.parse import urlencode, urlparse
 from django.conf import settings
 from django.contrib.auth import logout
@@ -5,8 +7,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import BadHeaderError
 from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
+from django.db import transaction
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.http import HttpResponseRedirect
@@ -25,6 +29,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
 from .cookies import clear_auth_cookies, set_auth_cookies
 from config.throttling import (
+    EmailVerificationRateThrottle,
     LoginRateThrottle,
     PasswordResetRateThrottle,
     RegisterRateThrottle,
@@ -40,11 +45,84 @@ from .models import CandidateProfile, RecruiterProfile, User
 from .permissions import IsCandidate, IsApprovedRecruiter
 from .recruiter_rules import is_company_email
 
+logger = logging.getLogger(__name__)
+
+
+class EmailVerificationDeliveryError(Exception):
+    """Raised when the app cannot deliver a verification email."""
+
+
+def _send_email_verification(user: User) -> None:
+    if (
+        not settings.DEBUG
+        and settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend"
+    ):
+        raise EmailVerificationDeliveryError(
+            "Email delivery is not configured for this environment."
+        )
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    verify_url = (
+        f"{settings.FRONTEND_URL.rstrip('/')}/confirm-email"
+        f"?uid={uid}&token={token}"
+    )
+    try:
+        sent = send_mail(
+            subject="Verify your SmartHire email address",
+            message=(
+                f"Hi {user.full_name or user.email},\n\n"
+                "Please verify your email address to activate your SmartHire account:\n"
+                f"{verify_url}\n\n"
+                "If you did not create this account, you can ignore this email."
+            ),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except (BadHeaderError, OSError, smtplib.SMTPException) as exc:
+        raise EmailVerificationDeliveryError(
+            "The verification email could not be sent."
+        ) from exc
+    if sent != 1:
+        raise EmailVerificationDeliveryError(
+            "The verification email could not be sent."
+        )
+
 
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
     throttle_classes = [RegisterRateThrottle]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                user = serializer.save(is_active=False)
+                _send_email_verification(user)
+        except EmailVerificationDeliveryError:
+            logger.exception("Could not deliver account verification email.")
+            return Response(
+                {
+                    "detail": (
+                        "We could not send a verification email. Please try again "
+                        "later or contact support."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response(
+            {
+                "detail": (
+                    "A verification link has been sent to your email. "
+                    "Open it before signing in."
+                ),
+                "email": user.email,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 LOGIN_MAX_ATTEMPTS = 5
@@ -186,6 +264,79 @@ class CsrfTokenView(APIView):
 
     def get(self, request):
         return Response({"csrfToken": get_token(request)})
+
+
+class EmailVerificationView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [EmailVerificationRateThrottle]
+
+    def post(self, request):
+        uid = str(request.data.get("uid") or "").strip()
+        token = str(request.data.get("token") or "").strip()
+        if not uid or not token:
+            return Response(
+                {"detail": "The verification link is incomplete."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id)
+        except (TypeError, ValueError, User.DoesNotExist):
+            return Response(
+                {"detail": "This verification link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not default_token_generator.check_token(user, token):
+            return Response(
+                {"detail": "This verification link is invalid or has expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not user.is_active:
+            user.is_active = True
+            update_fields = ["is_active"]
+            if user.role == "recruiter" and user.recruiter_status == "none":
+                user.recruiter_status = "pending"
+                update_fields.append("recruiter_status")
+            user.save(update_fields=update_fields)
+        return Response(
+            {"detail": "Email verified. You can now sign in."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResendEmailVerificationView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [RegisterRateThrottle]
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        user = User.objects.filter(email__iexact=email, is_active=False).first()
+        if user:
+            try:
+                _send_email_verification(user)
+            except EmailVerificationDeliveryError:
+                logger.exception("Could not resend account verification email.")
+                return Response(
+                    {
+                        "detail": (
+                            "We could not send a verification email. Please try again "
+                            "later or contact support."
+                        )
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+        return Response(
+            {
+                "detail": (
+                    "If an unverified account exists for that address, "
+                    "a verification link has been sent."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class SocialTokenView(APIView):

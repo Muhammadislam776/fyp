@@ -1,6 +1,11 @@
-from django.test import TestCase
-from unittest.mock import patch
+from django.core import mail
+from django.contrib.auth.tokens import default_token_generator
+from django.test import TestCase, override_settings
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from rest_framework import status
 from rest_framework.test import APIClient
+from unittest.mock import patch
 
 from .models import User
 from .recruiter_rules import is_company_email
@@ -71,6 +76,152 @@ class RecruiterApprovalTests(TestCase):
         with patch.dict("os.environ", {"RECRUITER_ALLOWED_DOMAINS": "example.org"}):
             self.assertTrue(is_company_email("person@eng.example.org"))
             self.assertFalse(is_company_email("person@example.net"))
+
+
+class EmailRegistrationVerificationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    @override_settings(
+        DEBUG=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_recruiter_signup_rejects_free_email_domain(self):
+        with patch.dict("os.environ", {"RECRUITER_ALLOWED_DOMAINS": ""}):
+            response = self.client.post(
+                "/api/auth/register/",
+                {
+                    "full_name": "Test Recruiter",
+                    "email": "recruiter@gmail.com",
+                    "password": "StrongPassword123!",
+                    "role": "recruiter",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(email="recruiter@gmail.com").exists())
+
+    @override_settings(
+        DEBUG=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_signup_requires_email_verification_before_login(self):
+        with patch.dict("os.environ", {"RECRUITER_ALLOWED_DOMAINS": "example.org"}):
+            response = self.client.post(
+                "/api/auth/register/",
+                {
+                    "full_name": "Test Recruiter",
+                    "email": "recruiter@example.org",
+                    "password": "StrongPassword123!",
+                    "role": "recruiter",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+        user = User.objects.get(email="recruiter@example.org")
+        self.assertFalse(user.is_active)
+        self.assertIn("/confirm-email?uid=", mail.outbox[0].body)
+
+        login_response = self.client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        verify_response = self.client.post(
+            "/api/auth/verify-email/",
+            {"uid": uid, "token": token},
+            format="json",
+        )
+        self.assertEqual(verify_response.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertEqual(user.recruiter_status, "pending")
+
+        login_response = self.client.post(
+            "/api/auth/login/",
+            {"email": user.email, "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+    @override_settings(
+        DEBUG=False,
+        EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+    )
+    def test_registration_fails_if_production_email_delivery_is_unconfigured(self):
+        response = self.client.post(
+            "/api/auth/register/",
+            {
+                "full_name": "Test Candidate",
+                "email": "candidate@example.org",
+                "password": "StrongPassword123!",
+                "role": "candidate",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertFalse(User.objects.filter(email="candidate@example.org").exists())
+
+    @override_settings(
+        DEBUG=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_invalid_verification_token_does_not_activate_account(self):
+        user = User.objects.create_user(
+            email="pending@example.org",
+            password="StrongPassword123!",
+            full_name="Pending User",
+            is_active=False,
+        )
+
+        response = self.client.post(
+            "/api/auth/verify-email/",
+            {
+                "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+                "token": "invalid-token",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+
+    @override_settings(
+        DEBUG=True,
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_resend_verification_does_not_disclose_unknown_addresses(self):
+        user = User.objects.create_user(
+            email="pending@example.org",
+            password="StrongPassword123!",
+            full_name="Pending User",
+            is_active=False,
+        )
+
+        known_response = self.client.post(
+            "/api/auth/resend-verification/",
+            {"email": user.email},
+            format="json",
+        )
+        unknown_response = self.client.post(
+            "/api/auth/resend-verification/",
+            {"email": "unknown@example.org"},
+            format="json",
+        )
+
+        self.assertEqual(known_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(unknown_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(known_response.json(), unknown_response.json())
+        self.assertEqual(len(mail.outbox), 1)
 
 
 class LoginLockoutTests(TestCase):

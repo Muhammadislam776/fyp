@@ -20,6 +20,10 @@ class RegisterRateThrottle(_ClientIPThrottle):
     scope = "register"
 
 
+class EmailVerificationRateThrottle(_ClientIPThrottle):
+    scope = "email_verification"
+
+
 class PasswordResetRateThrottle(_ClientIPThrottle):
     scope = "password_reset"
 
