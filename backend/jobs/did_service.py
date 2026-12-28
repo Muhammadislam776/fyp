@@ -10,7 +10,6 @@ from cryptography.fernet import Fernet
 from django.conf import settings
 from django.utils import timezone
 
-from config.telemetry import start_span
 from .http_client import request_with_retry
 from .models import DIDEchoSession
 
@@ -122,15 +121,14 @@ def create_did_echo_session(application, retell_call_id: str = "") -> dict[str, 
     agent_info = inspect_did_agent(agent_id)
 
     try:
-        with start_span("did.create_echo_session", {"application.id": str(application.id)}):
-            resp = request_with_retry(
-                "POST",
-                f"{DID_API_BASE}/v2/agents/{agent_id}/sessions",
-                headers=_did_headers(),
-                json={"session_type": "echo"},
-                timeout=float(getattr(settings, "DID_TIMEOUT_SECONDS", 15)),
-                idempotent=False,
-            )
+        resp = request_with_retry(
+            "POST",
+            f"{DID_API_BASE}/v2/agents/{agent_id}/sessions",
+            headers=_did_headers(),
+            json={"session_type": "echo"},
+            timeout=float(getattr(settings, "DID_TIMEOUT_SECONDS", 15)),
+            idempotent=False,
+        )
     except requests.RequestException as exc:
         raise DIDServiceError(f"D-ID Echo session creation timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:

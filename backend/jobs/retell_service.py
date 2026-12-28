@@ -4,7 +4,6 @@ from typing import Any
 import requests
 from django.conf import settings
 
-from config.telemetry import start_span
 from .http_client import request_with_retry
 
 logger = logging.getLogger(__name__)
@@ -101,15 +100,14 @@ def create_retell_web_call(application) -> dict[str, Any]:
         },
     }
     try:
-        with start_span("retell.create_web_call", {"application.id": str(application.id)}):
-            resp = request_with_retry(
-                "POST",
-                f"{RETELL_API_BASE}/v3/create-web-call",
-                headers=_retell_headers(),
-                json=payload,
-                timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
-                idempotent=False,
-            )
+        resp = request_with_retry(
+            "POST",
+            f"{RETELL_API_BASE}/v3/create-web-call",
+            headers=_retell_headers(),
+            json=payload,
+            timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
+            idempotent=False,
+        )
     except requests.RequestException as exc:
         raise RetellServiceError(f"Retell web call creation timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:
@@ -133,14 +131,13 @@ def get_retell_call(call_id: str) -> dict[str, Any]:
     if not call_id:
         raise RetellServiceError("call_id is required.", status_code=400)
     try:
-        with start_span("retell.get_call", {"retell.call_id": str(call_id)}):
-            resp = request_with_retry(
-                "GET",
-                f"{RETELL_API_BASE}/v2/get-call/{call_id}",
-                headers=_retell_headers(),
-                timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
-                idempotent=True,
-            )
+        resp = request_with_retry(
+            "GET",
+            f"{RETELL_API_BASE}/v2/get-call/{call_id}",
+            headers=_retell_headers(),
+            timeout=float(getattr(settings, "RETELL_TIMEOUT_SECONDS", 15)),
+            idempotent=True,
+        )
     except requests.RequestException as exc:
         raise RetellServiceError(f"Retell call retrieval timed out or failed: {exc}", status_code=504) from exc
     if not resp.ok:

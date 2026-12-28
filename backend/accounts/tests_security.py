@@ -377,7 +377,7 @@ class StructuredLoggingTests(SimpleTestCase):
         import logging
         from config.logging_utils import JsonLogFormatter, set_log_context
 
-        set_log_context(request_id="req-log-123", trace_id="trace-abc-456")
+        set_log_context(request_id="req-log-123")
         formatter = JsonLogFormatter()
         record = logging.LogRecord(
             name="smarthire.test",
@@ -392,27 +392,10 @@ class StructuredLoggingTests(SimpleTestCase):
         parsed = json.loads(formatted)
         self.assertEqual(parsed["level"], "INFO")
         self.assertEqual(parsed["requestId"], "req-log-123")
-        self.assertEqual(parsed["traceId"], "trace-abc-456")
         self.assertNotIn("MySecret123", parsed["message"])
         self.assertNotIn("eyJhbGciOi", parsed["message"])
         self.assertNotIn("AIzaSyDummySecretKey12345", parsed["message"])
         self.assertIn("[REDACTED]", parsed["message"])
-
-
-class OpenTelemetryTests(SimpleTestCase):
-    """Phase 2 Feature 5: W3C traceparent propagation into headers, logs, and error payloads."""
-
-    def test_traceparent_propagates_to_response_headers_and_error_body(self):
-        from rest_framework.test import APIClient
-
-        client = APIClient()
-        trace_id = "0123456789abcdef0123456789abcdef"
-        traceparent = f"00-{trace_id}-1111222233334444-01"
-        res = client.get("/api/nonexistent-otel-check/", HTTP_TRACEPARENT=traceparent)
-        self.assertEqual(res.status_code, 404)
-        self.assertEqual(res["X-Trace-Id"], trace_id)
-        self.assertEqual(res["traceparent"], traceparent)
-        self.assertEqual(res.json()["error"]["traceId"], trace_id)
 
 
 class PendingEvaluationRecoveryTests(TestCase):
@@ -672,7 +655,7 @@ class StructuredLoggingTests(SimpleTestCase):
         import logging
         from config.logging_utils import JsonLogFormatter, set_log_context
 
-        set_log_context(request_id="req-log-123", trace_id="trace-abc-456")
+        set_log_context(request_id="req-log-123")
         formatter = JsonLogFormatter()
         record = logging.LogRecord(
             name="smarthire.test",
@@ -687,27 +670,10 @@ class StructuredLoggingTests(SimpleTestCase):
         parsed = json.loads(formatted)
         self.assertEqual(parsed["level"], "INFO")
         self.assertEqual(parsed["requestId"], "req-log-123")
-        self.assertEqual(parsed["traceId"], "trace-abc-456")
         self.assertNotIn("MySecret123", parsed["message"])
         self.assertNotIn("eyJhbGciOi", parsed["message"])
         self.assertNotIn("AIzaSyDummySecretKey12345", parsed["message"])
         self.assertIn("[REDACTED]", parsed["message"])
-
-
-class OpenTelemetryTests(SimpleTestCase):
-    """Phase 2 Feature 5: W3C traceparent propagation into headers, logs, and error payloads."""
-
-    def test_traceparent_propagates_to_response_headers_and_error_body(self):
-        from rest_framework.test import APIClient
-
-        client = APIClient()
-        trace_id = "0123456789abcdef0123456789abcdef"
-        traceparent = f"00-{trace_id}-1111222233334444-01"
-        res = client.get("/api/nonexistent-otel-check/", HTTP_TRACEPARENT=traceparent)
-        self.assertEqual(res.status_code, 404)
-        self.assertEqual(res["X-Trace-Id"], trace_id)
-        self.assertEqual(res["traceparent"], traceparent)
-        self.assertEqual(res.json()["error"]["traceId"], trace_id)
 
 
 class PendingEvaluationRecoveryTests(TestCase):

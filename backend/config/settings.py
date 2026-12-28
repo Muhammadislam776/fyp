@@ -103,7 +103,6 @@ INSTALLED_APPS = [
 SITE_ID = 1
 
 MIDDLEWARE = [
-    "config.telemetry.TraceContextMiddleware",
     "config.errors.RequestIdAndErrorMiddleware",
     "config.logging_utils.RequestLoggingMiddleware",
     "django.middleware.security.SecurityMiddleware",
@@ -318,8 +317,6 @@ CORS_ALLOW_CREDENTIALS = True
 from corsheaders.defaults import default_headers as _cors_default_headers
 CORS_ALLOW_HEADERS = [
     *_cors_default_headers,
-    "traceparent",
-    "x-trace-id",
     "x-request-id",
 ]
 CSRF_TRUSTED_ORIGINS = [

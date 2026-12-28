@@ -7,7 +7,6 @@ import time
 from typing import Any
 
 _request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
-_trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="-")
 
 REDACTED = "[REDACTED]"
 
@@ -38,19 +37,13 @@ SENSITIVE_DICT_KEYS = {
 }
 
 
-def set_log_context(*, request_id: str | None = None, trace_id: str | None = None) -> None:
+def set_log_context(*, request_id: str | None = None) -> None:
     if request_id is not None:
         _request_id_var.set(request_id)
-    if trace_id is not None:
-        _trace_id_var.set(trace_id)
 
 
 def get_log_request_id() -> str:
     return _request_id_var.get()
-
-
-def get_log_trace_id() -> str:
-    return _trace_id_var.get()
 
 
 def redact_text(value: str) -> str:
@@ -79,8 +72,6 @@ class RequestContextFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         if not hasattr(record, "requestId"):
             record.requestId = _request_id_var.get()
-        if not hasattr(record, "traceId"):
-            record.traceId = _trace_id_var.get()
         return True
 
 
@@ -91,7 +82,6 @@ class JsonLogFormatter(logging.Formatter):
             "level": record.levelname,
             "logger": record.name,
             "requestId": getattr(record, "requestId", _request_id_var.get()),
-            "traceId": getattr(record, "traceId", _trace_id_var.get()),
             "message": redact_text(record.getMessage()),
         }
         for extra_key in ("method", "route", "status", "durationMs", "userId"):
@@ -106,9 +96,8 @@ class DevPrettyFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         ts = dt.datetime.fromtimestamp(record.created, tz=dt.timezone.utc).strftime("%H:%M:%S")
         rid = getattr(record, "requestId", _request_id_var.get())
-        tid = getattr(record, "traceId", _trace_id_var.get())
         msg = redact_text(record.getMessage())
-        base = f"[{ts}] {record.levelname:<7} req={rid} trace={tid} {record.name}: {msg}"
+        base = f"[{ts}] {record.levelname:<7} req={rid} {record.name}: {msg}"
         if record.exc_info:
             base += "\n" + redact_text(self.formatException(record.exc_info))
         return base
@@ -125,10 +114,7 @@ class RequestLoggingMiddleware:
 
     def __call__(self, request):
         start = time.monotonic()
-        set_log_context(
-            request_id=getattr(request, "request_id", "-"),
-            trace_id=getattr(request, "trace_id", "-"),
-        )
+        set_log_context(request_id=getattr(request, "request_id", "-"))
         response = self.get_response(request)
         duration_ms = round((time.monotonic() - start) * 1000, 2)
         user = getattr(request, "user", None)
@@ -146,7 +132,6 @@ class RequestLoggingMiddleware:
                 "durationMs": duration_ms,
                 "userId": user_id,
                 "requestId": getattr(request, "request_id", "-"),
-                "traceId": getattr(request, "trace_id", "-"),
             },
         )
         return response

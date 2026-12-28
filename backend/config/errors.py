@@ -101,7 +101,6 @@ def build_error_payload(
     message: str,
     request_id: str,
     details: Any = None,
-    trace_id: str | None = None,
 ) -> dict[str, Any]:
     error_obj: dict[str, Any] = {
         "code": code,
@@ -110,8 +109,6 @@ def build_error_payload(
     }
     if details is not None:
         error_obj["details"] = details
-    if trace_id:
-        error_obj["traceId"] = trace_id
     return {
         "success": False,
         "error": error_obj,
@@ -137,12 +134,11 @@ def _extract_message_and_details(data: Any) -> tuple[str, Any]:
 def global_exception_handler(exc, context):
     """
     Global DRF exception handler returning:
-    { success: false, error: { code, message, details?, requestId, traceId? } }
+    { success: false, error: { code, message, details?, requestId } }
     without leaking stack traces in production.
     """
     request = context.get("request")
     request_id = get_request_id(request)
-    trace_id = getattr(request, "trace_id", None) if request is not None else None
 
     if isinstance(exc, AppError):
         payload = build_error_payload(
@@ -150,7 +146,6 @@ def global_exception_handler(exc, context):
             message=exc.message,
             request_id=request_id,
             details=exc.details if (settings.DEBUG or exc.status_code < 500) else None,
-            trace_id=trace_id,
         )
         from rest_framework.response import Response
         return Response(payload, status=exc.status_code)
@@ -165,7 +160,6 @@ def global_exception_handler(exc, context):
                 message=f"Too many requests. Please retry after {wait_seconds} seconds.",
                 request_id=request_id,
                 details={"retry_after": wait_seconds},
-                trace_id=trace_id,
             )
             payload["retry_after"] = wait_seconds
             response.data = payload
@@ -189,12 +183,11 @@ def global_exception_handler(exc, context):
             message=msg,
             request_id=request_id,
             details=details,
-            trace_id=trace_id,
         )
         return response
 
     # Unhandled exception inside an API view
-    logger.exception("Unhandled API exception requestId=%s traceId=%s", request_id, trace_id)
+    logger.exception("Unhandled API exception requestId=%s", request_id)
     from rest_framework.response import Response
 
     msg = str(exc) if settings.DEBUG else "An internal server error occurred."
@@ -203,7 +196,6 @@ def global_exception_handler(exc, context):
             code="internal_error",
             message=msg,
             request_id=request_id,
-            trace_id=trace_id,
         ),
         status=status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
@@ -227,7 +219,6 @@ class RequestIdAndErrorMiddleware:
                     code="internal_error",
                     message=msg,
                     request_id=request.request_id,
-                    trace_id=getattr(request, "trace_id", None),
                 ),
                 status=500,
             )
@@ -242,7 +233,6 @@ def json_404_handler(request, exception=None):
             code="not_found",
             message=f"Endpoint '{request.path}' was not found.",
             request_id=rid,
-            trace_id=getattr(request, "trace_id", None),
         ),
         status=404,
     )
@@ -255,7 +245,6 @@ def json_500_handler(request):
             code="internal_error",
             message="An internal server error occurred.",
             request_id=rid,
-            trace_id=getattr(request, "trace_id", None),
         ),
         status=500,
     )

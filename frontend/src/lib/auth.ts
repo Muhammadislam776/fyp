@@ -127,18 +127,6 @@ export async function logoutUser() {
   }
 }
 
-function generateTraceparent(): { traceId: string; traceparent: string } {
-  const bytes = new Uint8Array(16);
-  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
-    crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  const spanId = hex.slice(0, 16);
-  return { traceId: hex, traceparent: `00-${hex}-${spanId}-01` };
-}
-
 export type AuthenticatedFetchOptions = RequestInit & {
   timeoutMs?: number;
 };
@@ -149,11 +137,6 @@ export async function authenticatedFetch(
 ) {
   const { timeoutMs = 30_000, signal: externalSignal, ...fetchOptions } = options;
   const headers = new Headers(fetchOptions.headers || {});
-  if (!headers.has("traceparent")) {
-    const { traceId, traceparent } = generateTraceparent();
-    headers.set("traceparent", traceparent);
-    headers.set("X-Trace-Id", traceId);
-  }
   if (
     !headers.has("Content-Type") &&
     !(fetchOptions.body instanceof FormData)
